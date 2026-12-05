@@ -1,6 +1,4 @@
 # timeform-ts justfile
-#
-# recipe は push の gate だけを持つ。
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -12,6 +10,20 @@ default: list
 # show the recipe list
 list:
     @just --list --unsorted
+
+# ---------- dev ----------
+
+# install dev dependencies
+install:
+    bun install --frozen-lockfile
+
+# run tests
+test *args:
+    bun test "$@"
+
+# type check (tsc --noEmit)
+check:
+    bun x tsc --noEmit
 
 # ---------- gates ----------
 
@@ -28,5 +40,5 @@ check-on-default-branch:
 # ---------- push ----------
 
 # push default branch to origin
-push: check-on-default-branch ensure-clean
+push: check-on-default-branch ensure-clean check test
     bump-semver vcs push --branch "$(bump-semver vcs get default-branch)" --jj-bookmark-auto-advance
