@@ -2,7 +2,7 @@
 
 [timeform 仕様](https://github.com/kawaz/timeform/blob/main/docs/SPEC-ja.md) (基本版) の TypeScript の API。文法と意味は timeform 仕様の §0–§5 が定め、この文書の「§0」から「§5」はその節を指す。節の番号は timeform 仕様に続けて §6 から始める。
 
-タイムゾーンあり版の差分は [SPEC-timezone-ja.md](SPEC-timezone-ja.md) にある。
+タイムゾーンあり版の差分は [API-timezone-ja.md](API-timezone-ja.md) にある。
 
 文法と意味 (timeform 仕様の §0–§5) は文字列の表記と解釈だけを定める。number などの文字列以外の入力をどう受け付けるかは、各言語の API が決める。
 

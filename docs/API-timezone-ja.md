@@ -1,6 +1,6 @@
 # timeform TypeScript API (タイムゾーンあり版)
 
-[timeform 仕様のタイムゾーンあり版](https://github.com/kawaz/timeform/blob/main/docs/SPEC-timezone-ja.md) の TypeScript の API。基本版の API ([SPEC-ja.md](SPEC-ja.md)) との差分として書く。差分の書き方 (置き換え・追加・無効) は timeform 仕様のタイムゾーンあり版の「この文書の読み方」に従う。この文書の「§0」から「§5」は timeform 仕様の節を指す。
+[timeform 仕様のタイムゾーンあり版](https://github.com/kawaz/timeform/blob/main/docs/SPEC-timezone-ja.md) の TypeScript の API。基本版の API ([API-ja.md](API-ja.md)) との差分として書く。差分の書き方 (置き換え・追加・無効) は timeform 仕様のタイムゾーンあり版の「この文書の読み方」に従う。この文書の「§0」から「§5」は timeform 仕様の節を指す。
 
 ## 6. `@kawaz/timeform/ms`
 
