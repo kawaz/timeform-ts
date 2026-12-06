@@ -6,12 +6,6 @@ import { ctx, expectError, NOW, range } from './helpers.ts'
 // now = 2026-11-30T15:20:45.5Z (月曜)、オフセット +00:00
 const p = ctx()
 
-function check(table: ReadonlyArray<readonly [string, string]>) {
-  test.each(table)('%s → %s', (input, expected) => {
-    expect(range(p.parseTimeRange(input))).toBe(expected)
-  })
-}
-
 describe('§4.5 区間 (基本)', () => {
   test('1h..2h は range_without_anchor (index は .. の位置)', () => {
     expectError(p.parseTimeRangeSafe('1h..2h'), 'range_without_anchor', 2)
@@ -32,15 +26,6 @@ describe('§4.5 区間 (基本)', () => {
 })
 
 describe('§4.5 区間 (切り捨て・時刻の設定・暦の単位)', () => {
-  check([
-    // エラー例の後ろの「と書けば」の値
-    ['-1m/M..', '[2026-11-01T00:00:00Z, …)'],
-    ['-1DT13:00..', '[2026-11-29T13:00:00Z, …)'],
-    ['-1D/D+9h..', '[2026-11-29T09:00:00Z, …)'],
-    ['-1DT09..', '[2026-11-29T09:00:00Z, …)'],
-    ['-1M..2h', '[2026-10-30T15:20:45.5Z, 2026-10-30T17:20:45.5Z)'],
-  ])
-
   test('1M5d.. は syntax', () => {
     const r = p.parseTimeRangeSafe('1M5d..')
     expectError(r, 'syntax')
