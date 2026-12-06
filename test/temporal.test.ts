@@ -241,10 +241,10 @@ describe('§7 コンテキスト', () => {
   })
 
   test('コンテキストの文字列の now は Temporal.Instant として読み書きする', () => {
-    const init = parseContextString('now=2026-12-01T07:27:32.123456789+09:00,offset=+09:00,tz=Asia/Tokyo,min=,max=now')
+    const init = parseContextString('now=2026-12-01T07:27:32.123456789+09:00,offset=+09:00,tz=Asia/Tokyo,tz_enabled=false,min=,max=now')
     expect(init.now?.toString()).toBe('2026-11-30T22:27:32.123456789Z')
     const q = newParserContext(init)
-    expect(formatContextString(q)).toBe('now=2026-12-01T07:27:32.123456789+09:00,offset=+09:00,tz=Asia/Tokyo,min=,max=now')
+    expect(formatContextString(q)).toBe('now=2026-12-01T07:27:32.123456789+09:00,offset=+09:00,tz=,tz_enabled=false,min=,max=now')
     expect(parseContextString('now=now/D', { now: NOW, offset: '+09:00' }).now?.toString()).toBe(
       parseContextString('now=now/D,offset=+09:00').now?.toString(),
     )
@@ -435,7 +435,7 @@ describe('§7 実行環境のタイムゾーン名は Temporal.Now.timeZoneId() 
     expect(run('Asia/Tokyo', `const p = t.newParserContext(); return [p.offset, p.tz]`)).toEqual(['+09:00', 'Asia/Tokyo'])
     expect(run('UTC', `const p = t.newParserContext(); return [p.offset, p.tz]`)).toEqual(['Z', 'UTC'])
     expect(run('Asia/Tokyo', `return t.formatContextString(t.newParserContext({ now: Temporal.Instant.from('1970-01-01T00:00:00Z') }))`)).toBe(
-      'now=1970-01-01T09:00:00+09:00,offset=+09:00,tz=Asia/Tokyo,min=,max=',
+      'now=1970-01-01T09:00:00+09:00,offset=+09:00,tz=Asia/Tokyo,tz_enabled=false,min=,max=',
     )
     expect(run('Asia/Tokyo', `return t.newParserContext({ offset: '+09:00' }).tz ?? null`)).toBe(null)
   })

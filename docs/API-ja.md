@@ -37,7 +37,7 @@ Temporal に依存しない。値はすべて ms 単位の number で、小数�
 
 - コンテキストのオフセットを省略した場合 (§0) は、コンテキストを作るとき (`newParserContext`) に、その時点 (実際の現在時刻。`init.now` に別の時刻を渡していても同じ) のローカルのオフセットを `Date` から読む。秒まであるオフセットを落とさないよう、分より下を切り捨てる `getTimezoneOffset()` ではなく、ローカルの年・月・日・時・分・秒から求める。読んだオフセットは、そのコンテキストのオフセットとして固定し、`withNow` (§6.1) で now を差し替えても求め直さない。
 - 実行環境のタイムゾーン名は、Intl から名前だけを読む (`Intl.DateTimeFormat().resolvedOptions().timeZone`)。オフセットの計算などの処理は Intl にさせない。名前は初めて必要になったときに 1 回だけ読んで保持し、以降はその値を使う (コンテキストを作るたびに `Intl.DateTimeFormat` を作り直すのは無駄なため)。実行の途中で実行環境のタイムゾーンの設定が変わっても、読み直さない。保持するのは名前だけで、ローカルのオフセットは上のとおり `Date` から読む (オフセットは時点によって変わるため)。
-- 読んだ実行環境のタイムゾーン名は、`tz` を受け取っておらず、コンテキストのオフセットを省略した場合の、§5.5 の書き出しの `tz` と `p.tz` (§6.1) にだけ使う。
+- 読んだ実行環境のタイムゾーン名は、コンテキストのオフセットを省略した場合の、§5.5 の書き出しの `tz` と `p.tz` (§6.1) にだけ使う。
 
 型とエラー:
 
@@ -49,7 +49,7 @@ type Offset = string       // "Z"、"z"、"±HH:MM"、"±HHMM"、"±HH:MM:SS"、
 type ParserContextInit = {
   now?: EpochMs | undefined
   offset?: Offset | undefined
-  tz?: string | undefined    // 受け取ったタイムゾーン名。解釈には使わず、§5.5 の書き出しにだけ使う (値は検査しない)
+  tz?: string | undefined    // 値を検査せずに捨てる (§5.5。この版は受け取った tz を解釈にも書き出しにも使わない)。タイムゾーンあり版と同じ init を渡せるように受け付ける
   min?: string | undefined   // 定義域の下端の式 (§4.4)
   max?: string | undefined   // 定義域の上端の式
 }
@@ -77,7 +77,7 @@ type Result<T> =
 ```
 
 - `ParserContextInit` と `FormatDurationOptions` (§6.2) の各キーは `undefined` も受け付ける (`exactOptionalPropertyTypes` が有効でも、`p.offset` などの値をそのまま渡せるように)。
-- `ParserContextInit` の文字列の値 (`offset`、`tz`、`min`、`max`) は、空文字列ならそのキーを指定しないのと同じ (`offset: ""` ならコンテキストを作る時点のローカルのオフセット、`tz: ""` は `tz` を受け取っていない、`min: ""` はその側が無制限)。空文字列は `undefined` を渡したのと同じに扱うので、空文字列で渡した `min`・`max` は、`p.min`・`p.max` では `undefined` になる。`p.offset` は §6.1 のとおりで、`offset: ""` でもコンテキストを作る時点のローカルのオフセットになる。`p.tz` も §6.1 のとおりで、`tz: ""` でも、オフセットを省略していれば実行環境のタイムゾーン名になる。
+- `ParserContextInit` の文字列の値 (`offset`、`tz`、`min`、`max`) は、空文字列ならそのキーを指定しないのと同じ (`offset: ""` ならコンテキストを作る時点のローカルのオフセット、`min: ""` はその側が無制限。`tz` は値によらず捨てる)。空文字列は `undefined` を渡したのと同じに扱うので、空文字列で渡した `min`・`max` は、`p.min`・`p.max` では `undefined` になる。`p.offset` は §6.1 のとおりで、`offset: ""` でもコンテキストを作る時点のローカルのオフセットになる。`p.tz` も §6.1 のとおりで、`tz` に何を渡しても、オフセットを省略していれば実行環境のタイムゾーン名になる。
 - TimeformError の `input` は、失敗した文字列そのもの。`parseTimeRangeFromEnds` (§6.1) では失敗した側の端点が入る。
 - Duration どうし (`range_without_anchor`) の場合、`parseTimeRange` では `input` は区間の文字列で `index` は `..` の位置、`parseTimeRangeFromEnds` では `input` は右の端点の文字列で `index` は 0。
 - `missing_sign` と `clock_mismatch` の場合も同じ分け方で、`parseTimeRange` では `input` は区間の文字列で `index` は該当する端点の先頭の位置、`parseTimeRangeFromEnds` では `input` は該当する端点の文字列で `index` は 0。該当する端点は、`missing_sign` では符号なしの項で始まる端点、`clock_mismatch` では起点が時刻だけの表記の端点。
@@ -102,7 +102,7 @@ newParserContextSafe(init?: ParserContextInit): Result<ParserContext>
 // 以下は ParserContext のメンバー (p は newParserContext の戻り値)
 p.now: EpochMs
 p.offset: Offset                    // 渡したオフセット (§5.1 の出力の形にそろえたもの。"+0900" は "+09:00"、"z" は "Z")。省略した場合は、作成時点 (実際の現在時刻) のローカルのオフセット (§6。withNow で now を替えても変わらない)
-p.tz: string | undefined            // 受け取ったタイムゾーン名のまま。受け取っておらず、オフセットを省略していて実行環境のタイムゾーン名が分かる場合 (§6) は、その名前。それ以外は undefined。解釈には使わない (§5.5 の書き出しに使う)
+p.tz: string | undefined            // §5.5 で書き出す tz。オフセットを省略していて実行環境のタイムゾーン名が分かる場合 (§6) は、その名前。それ以外は undefined (受け取った tz は持たない)。解釈には使わない
 p.withNow(now?: EpochMs): ParserContext   // now だけ差し替えた新しいコンテキスト (省略時は現在時刻)。定義域は書かれた min / max の式を新しい now で解決し直し、解決できない場合は TimeformError (kind は invalid_context。newParserContext で定義域の式を解決できない場合と同じ)
 p.withNowSafe(now?: EpochMs): Result<ParserContext>   // now が NaN・Infinity・範囲外の場合、withNow は TimeformError (kind は invalid_number) を throw し、Safe 版は失敗を返す (定義域の解決失敗も同様)
 p.domain: TimeRange                 // 解決した定義域 (定義域がなければ since / until とも null)
@@ -175,7 +175,7 @@ readContextEnv(base?: ParserContextInit, env?: Record<string, string | undefined
 readContextEnvSafe(base?: ParserContextInit, env?: Record<string, string | undefined>): Result<ParserContextInit>
 ```
 
-- `parseContextString` は §5.5 の文字列を読み、`base` の内容をキーごとに上書きした値を返す (アプリケーションの既定のコンテキストを `base` に渡す)。書かれていないキーは `base` の値を残し、値を空にしたキーは §5.5 の規則で `base` を上書きする。`tz` は §5.5 のとおり値を検査せず、返す `ParserContextInit` の `tz` に入れる (解釈には使わない)。`offset` と `tz` は §5.5 のとおり一体の設定として上書きする (片方だけが書かれていれば、もう片方の `base` の値は残さない)。
+- `parseContextString` は §5.5 の文字列を読み、`base` の内容をキーごとに上書きした値を返す (アプリケーションの既定のコンテキストを `base` に渡す)。書かれていないキーは `base` の値を残し、値を空にしたキーは §5.5 の規則で `base` を上書きする。`tz` は §5.5 のとおり値を検査せずに読み捨て、返す `ParserContextInit` には `tz` を入れない (`base` の `tz` も残さない)。`tz_enabled` は §5.5 のとおり値を検査し (`true`・`false`・空以外は `invalid_context`)、値によらず `false` として解釈するので、返す `ParserContextInit` には入れない。`offset`・`tz`・`tz_enabled` は §5.5 のとおり一体の設定として上書きする (どれか 1 つが書かれていれば、`offset` が書かれていなくても `base` の `offset` は残さない)。
 - `formatContextString` は §5.5 の規則で書き出す。
 - `readContextEnv` は環境変数 `TIMEFORM_CONTEXT` を読む。ライブラリが暗黙に環境変数を読むことはせず、読むかどうかはアプリケーションが決める。シェルで `export` したまま解除し忘れると、以降に実行するすべてのツールが固定の now で動いてしまうため。
 - `readContextEnv` と `readContextEnvSafe` で `env` を省略し、実行環境に `process.env` がない場合 (ブラウザなど) は、`TIMEFORM_CONTEXT` が未設定として扱い、`base` をそのまま返す。
@@ -210,7 +210,7 @@ type Offset = string       // §6 と同じ
 type ParserContextInit = {
   now?: Temporal.Instant | undefined
   offset?: Offset | undefined
-  tz?: string | undefined    // §6 と同じ (解釈には使わず、書き出しにだけ使う)
+  tz?: string | undefined    // §6 と同じ (値を検査せずに捨てる)
   min?: string | undefined   // 定義域の下端の式 (§4.4)
   max?: string | undefined   // 定義域の上端の式
 }

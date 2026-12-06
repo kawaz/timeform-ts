@@ -37,11 +37,11 @@ describe('§6.1 newParserContext', () => {
     expect(z(p.parseTimestamp('now'))).toBe('2026-01-01T00:00:59.9995Z')
   })
 
-  test('tz は受け取った名前のまま。オフセットを明示して tz を受け取っていなければ undefined', () => {
-    expect(newParserContext({ now: NOW, offset: 'Z', tz: 'Europe/Berlin' }).tz).toBe('Europe/Berlin')
+  test('受け取った tz は持たない。p.tz は、オフセットを省略した場合だけ実行環境のタイムゾーン名 (§5.5 の書き出す tz)', () => {
+    expect(newParserContext({ now: NOW, offset: 'Z', tz: 'Europe/Berlin' }).tz).toBeUndefined()
     expect(newParserContext({ now: NOW, offset: 'Z' }).tz).toBeUndefined()
     expect(newParserContext({ now: NOW }).tz).toBe(runtimeTimeZoneName())
-    expect(newParserContext({ now: NOW, tz: 'Asia/Tokyo' }).tz).toBe('Asia/Tokyo')
+    expect(newParserContext({ now: NOW, tz: 'Europe/Berlin' }).tz).toBe(runtimeTimeZoneName())
   })
 
   test('tz は解釈に使わない', () => {
@@ -118,18 +118,17 @@ describe('§5.5 コンテキストの文字列の分け方', () => {
   const base: ParserContextInit = { now: NOW, offset: '+01:00', tz: 'Europe/Berlin', min: '30d', max: 'now' }
 
   test('仕様の例を読む', () => {
-    const init = parseContextString('now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=Asia/Tokyo,min=,max=now')
+    const init = parseContextString('now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=Asia/Tokyo,tz_enabled=false,min=,max=now')
     expect(z(init.now ?? null)).toBe('2026-11-30T22:27:32.128Z')
     expect(init.offset).toBe('+09:00')
-    expect(init.tz).toBe('Asia/Tokyo')
+    expect(init.tz).toBeUndefined() // tz は読み捨てる
     expect(init.min).toBeUndefined()
     expect(init.max).toBe('now')
   })
 
   test('直後にキーと = が続かない , は値の一部 (tz=EST5EDT,M3.2.0,M11.1.0 は 1 つの要素)', () => {
     const init = parseContextString('offset=-05:00,tz=EST5EDT,M3.2.0,M11.1.0,max=now')
-    expect(init.tz).toBe('EST5EDT,M3.2.0,M11.1.0')
-    expect(init.max).toBe('now')
+    expect(init).toEqual({ offset: '-05:00', max: 'now' })
   })
 
   test('値は最初の = で分ける (角括弧の注記の中の = を含められる)', () => {
@@ -139,9 +138,9 @@ describe('§5.5 コンテキストの文字列の分け方', () => {
 
   test('未定義のキーの要素と = を含まない要素は読み捨てる', () => {
     const init = parseContextString('bar,foo=1,offset=Z,baz=2', {})
-    expect(init).toEqual({ offset: 'Z', tz: undefined })
-    // 先頭以外の = を含まない部分は、直前の要素の値の一部になる
-    expect(parseContextString('tz=a,b,offset=Z', {}).tz).toBe('a,b')
+    expect(init).toEqual({ offset: 'Z' })
+    // 先頭以外の = を含まない部分は、直前の要素の値の一部になる (tz の値の一部なので、読み捨てても max は残る)
+    expect(parseContextString('tz=a,b,max=now', {})).toEqual({ max: 'now' })
     expectError(parseContextStringSafe('offset=Z,bar', {}), 'invalid_context')
   })
 
@@ -151,7 +150,7 @@ describe('§5.5 コンテキストの文字列の分け方', () => {
 
   test('書かれていないキーは base を残す', () => {
     const init = parseContextString('max=-1d', base)
-    expect(init).toEqual({ ...base, max: '-1d' })
+    expect(init).toEqual({ now: NOW, offset: '+01:00', min: '30d', max: '-1d' }) // base の tz は持たない
   })
 
   test('空の値は「省略した場合」を明示して base を上書きする', () => {
@@ -163,19 +162,36 @@ describe('§5.5 コンテキストの文字列の分け方', () => {
     expect(o.tz).toBeUndefined()
   })
 
-  test('offset と tz は一体の設定として上書きする', () => {
-    expect(parseContextString('offset=+09:00', base)).toMatchObject({ offset: '+09:00', tz: undefined })
-    expect(parseContextString('tz=Asia/Tokyo', base)).toMatchObject({ offset: undefined, tz: 'Asia/Tokyo' })
-    expect(parseContextString('tz=', base)).toMatchObject({ offset: undefined, tz: undefined })
+  test('offset・tz・tz_enabled は一体の設定として上書きする (どれか 1 つを書けば、書いていない offset は base を残さない)', () => {
+    expect(parseContextString('offset=+09:00', base).offset).toBe('+09:00')
+    expect(parseContextString('tz=Asia/Tokyo', base).offset).toBeUndefined()
+    expect(parseContextString('tz=', base).offset).toBeUndefined()
+    expect(parseContextString('tz_enabled=false', base).offset).toBeUndefined()
+    expect(parseContextString('tz_enabled=', base).offset).toBeUndefined()
+    expect(parseContextString('now=', base).offset).toBe('+01:00')
   })
 
-  test('空の文字列は base をそのまま使う', () => {
-    expect(parseContextString('', base)).toEqual(base)
+  test('空の文字列は base をそのまま使う (base の tz は持たない)', () => {
+    expect(parseContextString('', base)).toEqual({ now: NOW, offset: '+01:00', min: '30d', max: 'now' })
     expect(parseContextString('')).toEqual({})
   })
 
-  test('tz は値を検査しない', () => {
-    expect(parseContextString('tz=!!not a zone [x]', {}).tz).toBe('!!not a zone [x]')
+  test('tz は値を検査せずに読み捨てる', () => {
+    expect(parseContextString('tz=!!not a zone [x]', {})).toEqual({})
+    expect(parseContextStringSafe('offset=Z,tz=').ok).toBe(true)
+  })
+
+  test('tz_enabled は true・false・空のどれか。基本版は値によらず false として解釈する', () => {
+    for (const v of ['true', 'false', '']) {
+      const init = parseContextString(`now=2026-11-30T15:20:45.5Z,offset=+09:00,tz=Asia/Tokyo,tz_enabled=${v}`)
+      expect(formatContextString(newParserContext(init))).toBe('now=2026-12-01T00:20:45.5+09:00,offset=+09:00,tz=,tz_enabled=false,min=,max=')
+    }
+    for (const v of ['yes', 'TRUE', '1', 'false ']) {
+      const s = `offset=Z,tz_enabled=${v}`
+      const r = parseContextStringSafe(s)
+      expectError(r, 'invalid_context', 20)
+      expect(r.error?.input).toBe(s)
+    }
   })
 })
 
@@ -220,17 +236,20 @@ describe('§5.5 読み込みの評価順', () => {
 })
 
 describe('§5.5 書き出し (formatContextString)', () => {
-  test('5 つのキーをすべて出力し、now はコンテキストのオフセットで書く', () => {
+  test('6 つのキーをすべて出力し、now はコンテキストのオフセットで書く。tz_enabled は常に false', () => {
     const p = newParserContext({ now: Date.parse('2026-11-30T22:27:32.128Z'), offset: '+0900', min: '30d', max: 'now' })
-    expect(formatContextString(p)).toBe('now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=,min=30d,max=now')
+    expect(formatContextString(p)).toBe('now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=,tz_enabled=false,min=30d,max=now')
   })
 
   test('無制限の側は値を空にする', () => {
-    expect(formatContextString(newParserContext({ now: 0, offset: 'Z' }))).toBe('now=1970-01-01T00:00:00Z,offset=Z,tz=,min=,max=')
+    expect(formatContextString(newParserContext({ now: 0, offset: 'Z' }))).toBe('now=1970-01-01T00:00:00Z,offset=Z,tz=,tz_enabled=false,min=,max=')
   })
 
-  test('tz を受け取っていればそのまま書く', () => {
-    expect(formatContextString(newParserContext({ now: 0, offset: 'Z', tz: 'Europe/Berlin' }))).toContain(',tz=Europe/Berlin,')
+  test('受け取った tz は書かない (オフセットを明示していれば tz は空)', () => {
+    expect(formatContextString(newParserContext({ now: 0, offset: 'Z', tz: 'Europe/Berlin' }))).toContain(',tz=,')
+    // tz に , と = を含む値を渡しても、書き出しは崩れない
+    const p = newParserContext({ now: NOW, offset: 'Z', tz: 'x,now=2000-01-01' })
+    expect(newParserContext(parseContextString(formatContextString(p))).now).toBe(NOW)
   })
 
   test('オフセットを省略していれば、読んだローカルのオフセットと実行環境のタイムゾーン名を書く', () => {
@@ -253,7 +272,6 @@ describe('§5.5 書き出し (formatContextString)', () => {
       const q = newParserContext(parseContextString(formatContextString(p), { now: 0, offset: '+01:00', min: '1h', tz: 'Y' }))
       expect(q.now).toBe(p.now)
       expect(q.offset).toBe(p.offset)
-      expect(q.tz).toBe(p.tz)
       expect(q.min).toBe(p.min)
       expect(q.max).toBe(p.max)
       expect(q.domain).toEqual(p.domain)

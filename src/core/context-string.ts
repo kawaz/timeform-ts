@@ -1,12 +1,12 @@
 // コンテキストの文字列 (§5.5) を要素に分ける (版をまたいで共有する)
 
-export const CONTEXT_KEYS = ['now', 'offset', 'tz', 'min', 'max'] as const
+export const CONTEXT_KEYS = ['now', 'offset', 'tz', 'tz_enabled', 'min', 'max'] as const
 export type ContextKey = (typeof CONTEXT_KEYS)[number]
 
 export type ContextEntry = { readonly value: string; readonly valuePos: number }
 
 function isContextKey(k: string): k is ContextKey {
-  return k === 'now' || k === 'offset' || k === 'tz' || k === 'min' || k === 'max'
+  return k === 'now' || k === 'offset' || k === 'tz' || k === 'tz_enabled' || k === 'min' || k === 'max'
 }
 
 // `,` の直後にキー (英数字と _) と = が続く位置で要素に分け、各要素を最初の = でキーと値に分ける。

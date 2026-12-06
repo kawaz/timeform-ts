@@ -115,7 +115,9 @@ function makeState<TS, DUR, R>(v: Variant<TS, DUR, R>, init: InitOf<TS>): State<
   const omitted = offsetText === undefined
   // オフセットを省略した場合は、コンテキストを作る時点 (実際の現在時刻) のローカルのオフセット (§0、§6)
   const off = offsetText === undefined ? localOffsetSecondsAt(Date.now()) : parseInitOffset(offsetText, offsetText, 0)
-  const tz = nonEmpty(init.tz) ?? (omitted ? v.timeZoneName() : undefined)
+  // 受け取った tz は持たない (基本版は解釈にも書き出しにも使わない。§5.5)。
+  // p.tz と書き出す tz は、オフセットを省略して実行環境のローカルのオフセットを使う場合の、実行環境のタイムゾーン名だけ
+  const tz = omitted ? v.timeZoneName() : undefined
   const min = nonEmpty(init.min)
   const max = nonEmpty(init.max)
   const domain = resolveDomain(v.ev, min, max, { now, off })
@@ -289,17 +291,29 @@ export function defineApi<TS, DUR, R>(v: Variant<TS, DUR, R>): Api<TS, DUR> {
   }
 
   const parseContextString = (s: string, base?: InitOf<TS>): InitOf<TS> => {
+    // 基本版は受け取った tz を持たない (§5.5)。base の tz も返さない
     const out: InitOf<TS> = { ...base }
+    delete out.tz
     if (s === '') return out
     const entries = splitContextString(s)
     const offsetEntry = entries.get('offset')
     const tzEntry = entries.get('tz')
+    const tzEnabledEntry = entries.get('tz_enabled')
 
-    // 1. offset を確定する (offset と tz は一体の設定として上書きする)
+    // tz_enabled は true・false・空のどれか。基本版は値によらず false として解釈する (§5.5)
+    if (tzEnabledEntry !== undefined && !['', 'true', 'false'].includes(tzEnabledEntry.value)) {
+      throw new TimeformError(
+        'invalid_context',
+        s,
+        tzEnabledEntry.valuePos,
+        `コンテキストの tz_enabled の誤り: true か false で書く (${tzEnabledEntry.value})`,
+      )
+    }
+
+    // 1. offset を確定する (offset・tz・tz_enabled は一体の設定として上書きする。書いていないものは空として扱う)
     let offsetFromString: ContextEntry | undefined
-    if (offsetEntry !== undefined || tzEntry !== undefined) {
+    if (offsetEntry !== undefined || tzEntry !== undefined || tzEnabledEntry !== undefined) {
       out.offset = nonEmpty(offsetEntry?.value)
-      out.tz = nonEmpty(tzEntry?.value)
       offsetFromString = offsetEntry
     }
     const offsetText = nonEmpty(out.offset)
@@ -392,7 +406,7 @@ export function defineApi<TS, DUR, R>(v: Variant<TS, DUR, R>): Api<TS, DUR> {
       const off = parseOffsetText(p.offset) ?? 0
       const min = p.min === undefined ? '' : spaceToT(p.min)
       const max = p.max === undefined ? '' : spaceToT(p.max)
-      return `now=${formatTimestampDec(v.toDecMs(v.rawTimestamp(p.now)), off)},offset=${p.offset},tz=${p.tz ?? ''},min=${min},max=${max}`
+      return `now=${formatTimestampDec(v.toDecMs(v.rawTimestamp(p.now)), off)},offset=${p.offset},tz=${p.tz ?? ''},tz_enabled=false,min=${min},max=${max}`
     },
     readContextEnv,
     readContextEnvSafe: (base, env) => safely(() => readContextEnv(base, env)),

@@ -104,10 +104,10 @@ describe('§6 ローカルのオフセットの読み方', () => {
 
   test('formatContextString の tz は、オフセットを省略した場合だけ実行環境のタイムゾーン名', () => {
     expect(runWithTz('Asia/Tokyo', `return t.formatContextString(t.newParserContext({ now: 0 }))`)).toBe(
-      'now=1970-01-01T09:00:00+09:00,offset=+09:00,tz=Asia/Tokyo,min=,max=',
+      'now=1970-01-01T09:00:00+09:00,offset=+09:00,tz=Asia/Tokyo,tz_enabled=false,min=,max=',
     )
     expect(runWithTz('Asia/Tokyo', `return t.formatContextString(t.newParserContext({ now: 0, offset: '+09:00' }))`)).toBe(
-      'now=1970-01-01T09:00:00+09:00,offset=+09:00,tz=,min=,max=',
+      'now=1970-01-01T09:00:00+09:00,offset=+09:00,tz=,tz_enabled=false,min=,max=',
     )
   })
 })
