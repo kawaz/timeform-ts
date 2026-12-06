@@ -23,6 +23,11 @@ describe('§6.4 hasLocalOffsetChange (実行環境のタイムゾーンごと)',
     ['Australia/Lord_Howe', 2026, true], // 30 分の夏時間
     ['Asia/Tokyo', 1950, true], // 日本の夏時間 (1948–1951)
     ['Asia/Tokyo', 1887, false], // 地方平均時のまま変わらない
+    // 範囲の上端の年。最後の日 (275760-09-13T00:00Z) を正のオフセットで見たローカルの時刻は Date の上限を超えるが、オフセットは読める
+    ['Asia/Tokyo', 275760, false],
+    ['Pacific/Kiritimati', 275760, false],
+    ['UTC', 275760, false],
+    ['America/New_York', 275760, true],
   ] as const)('TZ=%s の %d 年 → %s', (tz, year, expected) => {
     expect(runWithTz(tz, `return t.hasLocalOffsetChange(${year})`)).toBe(expected)
   })
@@ -47,6 +52,23 @@ describe('§6 ローカルのオフセットの読み方', () => {
     expect(runWithTz('Asia/Kolkata', `const p = t.newParserContext(); return [p.offset, p.tz]`)).toEqual(['+05:30', 'Asia/Calcutta'])
   })
 
+  test('実行環境のタイムゾーン名は初めて必要になったときに 1 回だけ読み、実行の途中で設定が変わっても読み直さない', () => {
+    // 途中で TZ を変えると、オフセットは変わった後のもので読むが、名前は最初に読んだまま
+    expect(
+      runWithTz(
+        'Asia/Tokyo',
+        `const a = t.newParserContext({ now: 0 }); process.env.TZ = 'America/New_York'; const b = t.newParserContext({ now: 0 }); return [a.tz, b.offset, b.tz]`,
+      ),
+    ).toEqual(['Asia/Tokyo', '-05:00', 'Asia/Tokyo'])
+    // オフセットを明示したコンテキストでは名前を読まないので、TZ を変えた後に初めて読む名前は変わった後のもの
+    expect(
+      runWithTz(
+        'Asia/Tokyo',
+        `const a = t.newParserContext({ now: 0, offset: '+09:00' }); process.env.TZ = 'America/New_York'; const b = t.newParserContext({ now: 0 }); return [a.tz ?? null, b.tz]`,
+      ),
+    ).toEqual([null, 'America/New_York'])
+  })
+
   test('init.now に別の時刻を渡しても、読むのは実際の現在時刻でのオフセット', () => {
     // 1880 年の Asia/Tokyo は +09:18:59 だが、読むのは今の +09:00
     expect(runWithTz('Asia/Tokyo', `return t.newParserContext({ now: Date.UTC(1880, 0, 1) }).offset`)).toBe('+09:00')
@@ -55,6 +77,14 @@ describe('§6 ローカルのオフセットの読み方', () => {
   test('秒まであるオフセットを落とさない (getTimezoneOffset() を使わない)', () => {
     expect(runWithTz('Asia/Tokyo', `return l.localOffsetSecondsAt(Date.UTC(1880, 0, 1))`)).toBe(9 * 3600 + 18 * 60 + 59)
     expect(runWithTz('America/New_York', `return l.localOffsetSecondsAt(Date.UTC(1880, 0, 1))`)).toBe(-(4 * 3600 + 56 * 60 + 2))
+  })
+
+  test('日時の範囲の端でもローカルのオフセットを読める', () => {
+    expect(runWithTz('Asia/Tokyo', `return l.localOffsetSecondsAt(8.64e15)`)).toBe(9 * 3600)
+    expect(runWithTz('Pacific/Kiritimati', `return l.localOffsetSecondsAt(8.64e15)`)).toBe(14 * 3600)
+    expect(runWithTz('America/New_York', `return l.localOffsetSecondsAt(-62135596800000)`)).toBe(-(4 * 3600 + 56 * 60 + 2))
+    // 1ms 未満の端数や負の時点でも、秒に切り捨てた時点で読む
+    expect(runWithTz('Asia/Tokyo', `return l.localOffsetSecondsAt(-0.5)`)).toBe(9 * 3600)
   })
 
   test('オフセットを書かない日時は、固定のローカルのオフセットで読む (夏時間を考慮しない。§0)', () => {

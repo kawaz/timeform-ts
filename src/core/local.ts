@@ -4,14 +4,15 @@ import { daysFromCivil, MS_PER_DAY } from './calendar.ts'
 import { MAX_EPOCH_MS } from './range.ts'
 
 // 時点 t (epoch ms) での実行環境のローカルのオフセット (秒)。
-// 分より下を切り捨てる getTimezoneOffset() ではなく、ローカルの年・月・日・時・分・秒から求める (秒まであるオフセットを落とさないため)
+// 分より下を切り捨てる getTimezoneOffset() ではなく、ローカルの年・月・日・時・分・秒から求める (秒まであるオフセットを落とさないため)。
+// ローカルの年・月・日・時・分・秒は Date の範囲の外 (上限 8.64e15 を正のオフセットで見た時刻) にもなりうるので、
+// Date に組み立て直さず、暦の計算で epoch 秒にする
 export function localOffsetSecondsAt(t: number): number {
-  const tSec = Math.floor(t / 1000) * 1000
-  const d = new Date(tSec)
-  const u = new Date(0)
-  u.setUTCFullYear(d.getFullYear(), d.getMonth(), d.getDate())
-  u.setUTCHours(d.getHours(), d.getMinutes(), d.getSeconds(), 0)
-  return Math.round((u.getTime() - tSec) / 1000)
+  const tSec = Math.floor(t / 1000)
+  const d = new Date(tSec * 1000)
+  const days = daysFromCivil(BigInt(d.getFullYear()), BigInt(d.getMonth() + 1), BigInt(d.getDate()))
+  const localSec = Number(days) * 86_400 + d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()
+  return localSec - tSec
 }
 
 let cachedTimeZoneName: { value: string | undefined } | undefined
