@@ -16,6 +16,7 @@ export type ParserContextInit = {
   now?: Temporal.Instant | undefined
   offset?: Offset | undefined
   tz?: string | undefined
+  tzEnabled?: boolean | undefined
   min?: string | undefined
   max?: string | undefined
 }

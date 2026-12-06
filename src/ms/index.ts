@@ -18,6 +18,7 @@ export type ParserContextInit = {
   now?: EpochMs | undefined
   offset?: Offset | undefined
   tz?: string | undefined
+  tzEnabled?: boolean | undefined
   min?: string | undefined
   max?: string | undefined
 }

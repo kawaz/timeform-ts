@@ -35,6 +35,7 @@ export type InitOf<TS> = {
   now?: TS | undefined
   offset?: string | undefined
   tz?: string | undefined
+  tzEnabled?: boolean | undefined
   min?: string | undefined
   max?: string | undefined
 }
@@ -300,7 +301,7 @@ export function defineApi<TS, DUR, R>(v: Variant<TS, DUR, R>): Api<TS, DUR> {
     const tzEntry = entries.get('tz')
     const tzEnabledEntry = entries.get('tz_enabled')
 
-    // tz_enabled は true・false・空のどれか。基本版は値によらず false として解釈する (§5.5)
+    // tz_enabled は true・false・空のどれか。基本版は値によらず false として解釈する (§5.5。ParserContextInit の tzEnabled も同じ)
     if (tzEnabledEntry !== undefined && !['', 'true', 'false'].includes(tzEnabledEntry.value)) {
       throw new TimeformError(
         'invalid_context',
@@ -314,6 +315,8 @@ export function defineApi<TS, DUR, R>(v: Variant<TS, DUR, R>): Api<TS, DUR> {
     let offsetFromString: ContextEntry | undefined
     if (offsetEntry !== undefined || tzEntry !== undefined || tzEnabledEntry !== undefined) {
       out.offset = nonEmpty(offsetEntry?.value)
+      // 読んだ tz_enabled は返す (基本版は解釈に使わないが、タイムゾーンあり版で false を運べるように。空なら undefined)
+      out.tzEnabled = tzEnabledEntry?.value === 'true' ? true : tzEnabledEntry?.value === 'false' ? false : undefined
       offsetFromString = offsetEntry
     }
     const offsetText = nonEmpty(out.offset)

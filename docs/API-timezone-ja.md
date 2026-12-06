@@ -18,12 +18,13 @@
 
 型とエラー:
 
-- **置き換え** (`ParserContextInit` の `tz` のコメント):
+- **置き換え** (`ParserContextInit` の `tz` と `tzEnabled` のコメント):
 
 ```ts
 type ParserContextInit = {
   // now、offset は基本版のとおり
   tz?: string | undefined    // IANA のタイムゾーン名 (§5.5)。この版では解釈に使う
+  tzEnabled?: boolean | undefined   // コンテキストの tz_enabled (§5.5)。この版では解釈に使う (省略した場合は true。false なら基本版と同じく tz を使わず offset で解釈する)
   // min、max は基本版のとおり
 }
 ```
@@ -66,12 +67,13 @@ p.tz: string | undefined            // 渡したタイムゾーン名のまま (
 - **追加** (冒頭の段落の後ろ、「値の範囲:」の前に、次の 2 項):
   - タイムゾーンの規則は、処理系の Temporal が持つタイムゾーンデータベースに従う。処理系やそのバージョンによってタイムゾーンデータベースが違うと、同じタイムゾーン名でも過去・未来のオフセットが変わりうる。コンテキストの `offset` の照合 (§5.5) で検出できるのは now の時点のオフセットの違いだけで、それ以外の時点の規則の違いは検出できない。
   - 処理系の Temporal が知らないタイムゾーン名は `unknown_timezone`。
-- **置き換え** (`ParserContextInit` の `tz` のコメント):
+- **置き換え** (`ParserContextInit` の `tz` と `tzEnabled` のコメント):
 
 ```ts
 type ParserContextInit = {
   // now、offset は基本版のとおり
   tz?: string | undefined    // IANA のタイムゾーン名 (§5.5)。この版では解釈に使う
+  tzEnabled?: boolean | undefined   // コンテキストの tz_enabled (§5.5)。この版では解釈に使う (省略した場合は true。false なら基本版と同じく tz を使わず offset で解釈する)
   // min、max は基本版のとおり
 }
 ```

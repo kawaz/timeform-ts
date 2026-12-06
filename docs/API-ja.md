@@ -50,6 +50,7 @@ type ParserContextInit = {
   now?: EpochMs | undefined
   offset?: Offset | undefined
   tz?: string | undefined    // 値を検査せずに捨てる (§5.5。この版は受け取った tz を解釈にも書き出しにも使わない)。タイムゾーンあり版と同じ init を渡せるように受け付ける
+  tzEnabled?: boolean | undefined   // コンテキストの tz_enabled (§5.5)。この版は値によらず false として扱う (受け付けて捨てる。tz と同じ理由)
   min?: string | undefined   // 定義域の下端の式 (§4.4)
   max?: string | undefined   // 定義域の上端の式
 }
@@ -175,7 +176,7 @@ readContextEnv(base?: ParserContextInit, env?: Record<string, string | undefined
 readContextEnvSafe(base?: ParserContextInit, env?: Record<string, string | undefined>): Result<ParserContextInit>
 ```
 
-- `parseContextString` は §5.5 の文字列を読み、`base` の内容をキーごとに上書きした値を返す (アプリケーションの既定のコンテキストを `base` に渡す)。書かれていないキーは `base` の値を残し、値を空にしたキーは §5.5 の規則で `base` を上書きする。`tz` は §5.5 のとおり値を検査せずに読み捨て、返す `ParserContextInit` には `tz` を入れない (`base` の `tz` も残さない)。`tz_enabled` は §5.5 のとおり値を検査し (`true`・`false`・空以外は `invalid_context`)、値によらず `false` として解釈するので、返す `ParserContextInit` には入れない。`offset`・`tz`・`tz_enabled` は §5.5 のとおり一体の設定として上書きする (どれか 1 つが書かれていれば、`offset` が書かれていなくても `base` の `offset` は残さない)。
+- `parseContextString` は §5.5 の文字列を読み、`base` の内容をキーごとに上書きした値を返す (アプリケーションの既定のコンテキストを `base` に渡す)。書かれていないキーは `base` の値を残し、値を空にしたキーは §5.5 の規則で `base` を上書きする。`tz` は §5.5 のとおり値を検査せずに読み捨て、返す `ParserContextInit` には `tz` を入れない (`base` の `tz` も残さない)。`tz_enabled` は §5.5 のとおり値を検査し (`true`・`false`・空以外は `invalid_context`)、返す `ParserContextInit` の `tzEnabled` に入れる (`true` は `true`、`false` は `false`、空は `undefined`。この版は値によらず `false` として解釈するが、同じ `ParserContextInit` をタイムゾーンあり版に渡しても `false` を運べるように入れる)。`offset`・`tz`・`tz_enabled` は §5.5 のとおり一体の設定として上書きする (どれか 1 つが書かれていれば、書かれていない `offset`・`tzEnabled` は `base` の値を残さない)。
 - `formatContextString` は §5.5 の規則で書き出す。
 - `readContextEnv` は環境変数 `TIMEFORM_CONTEXT` を読む。ライブラリが暗黙に環境変数を読むことはせず、読むかどうかはアプリケーションが決める。シェルで `export` したまま解除し忘れると、以降に実行するすべてのツールが固定の now で動いてしまうため。
 - `readContextEnv` と `readContextEnvSafe` で `env` を省略し、実行環境に `process.env` がない場合 (ブラウザなど) は、`TIMEFORM_CONTEXT` が未設定として扱い、`base` をそのまま返す。
@@ -211,6 +212,7 @@ type ParserContextInit = {
   now?: Temporal.Instant | undefined
   offset?: Offset | undefined
   tz?: string | undefined    // §6 と同じ (値を検査せずに捨てる)
+  tzEnabled?: boolean | undefined   // §6 と同じ (値によらず false として扱う)
   min?: string | undefined   // 定義域の下端の式 (§4.4)
   max?: string | undefined   // 定義域の上端の式
 }

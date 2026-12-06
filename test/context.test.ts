@@ -193,6 +193,25 @@ describe('§5.5 コンテキストの文字列の分け方', () => {
       expect(r.error?.input).toBe(s)
     }
   })
+
+  test('読んだ tz_enabled は ParserContextInit の tzEnabled に入れて返す (空なら undefined)。offset・tz と一体で base を上書きする', () => {
+    expect(parseContextString('offset=Z,tz_enabled=true').tzEnabled).toBe(true)
+    expect(parseContextString('offset=Z,tz_enabled=false').tzEnabled).toBe(false)
+    expect(parseContextString('offset=Z,tz_enabled=').tzEnabled).toBeUndefined()
+    const b: ParserContextInit = { offset: '+01:00', tzEnabled: true }
+    expect(parseContextString('offset=Z', b).tzEnabled).toBeUndefined()
+    expect(parseContextString('tz=Asia/Tokyo', b).tzEnabled).toBeUndefined()
+    expect(parseContextString('max=now', b)).toEqual({ offset: '+01:00', tzEnabled: true, max: 'now' })
+    expect(parseContextString('', b)).toEqual(b)
+  })
+
+  test('ParserContextInit の tzEnabled は受け付けるが、基本版は値によらず false として扱う', () => {
+    for (const tzEnabled of [true, false, undefined]) {
+      const p = newParserContext({ now: NOW, offset: '+01:00', tz: 'Europe/Berlin', tzEnabled })
+      expect(z(p.parseTimestamp('2026-07-01T12:00'))).toBe('2026-07-01T11:00:00Z')
+      expect(formatContextString(p)).toBe('now=2026-11-30T16:20:45.5+01:00,offset=+01:00,tz=,tz_enabled=false,min=,max=')
+    }
+  })
 })
 
 describe('§5.5 読み込みの評価順', () => {
