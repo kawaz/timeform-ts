@@ -1,6 +1,6 @@
 [
-  {"input":"now","type":"timestamp","context":"now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=Asia/Tokyo,min=,max=now","expect":{"normalized":"2026-12-01T07:27:32.128+09:00"},"note":"§5.5 の書き出しの例"},
-  {"input":"..","type":"timerange","context":"now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=Asia/Tokyo,min=,max=now","expect":{"normalized":"..2026-12-01T07:27:32.128+09:00"},"note":"§5.5 の書き出しの例"},
+  {"input":"now","type":"timestamp","context":"now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=Asia/Tokyo,tz_enabled=false,min=,max=now","expect":{"normalized":"2026-12-01T07:27:32.128+09:00"},"note":"§5.5 の書き出しの例"},
+  {"input":"..","type":"timerange","context":"now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=Asia/Tokyo,tz_enabled=false,min=,max=now","expect":{"normalized":"..2026-12-01T07:27:32.128+09:00"},"note":"§5.5 の書き出しの例"},
   {"input":"now","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00,tz=EST5EDT,M3.2.0,M11.1.0","expect":{"normalized":"2026-11-30T15:20:45.5Z"},"note":"直後にキーと = が続かない , は値の一部。tz は値を見ずに読み捨てる (§5.5)"},
   {"input":"now/D","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00,offset=+09:00","expect":{"normalized":"2026-12-01T00:00:00+09:00"},"note":"同じキーは後に書いたものを使う (§5.5)"},
   {"input":"now","type":"timestamp","context":"baz,now=2026-11-30T15:20:45.5Z,offset=+00:00,foo=bar","expect":{"normalized":"2026-11-30T15:20:45.5Z"},"note":"= を含まない要素と未定義のキーは読み捨てる (§5.5)"},
@@ -15,5 +15,9 @@
   {"input":"now","type":"timestamp","context":"now=2026-13-01,offset=+00:00","expect":{"error":"invalid_context"},"note":"now の式の欄の値の誤りも invalid_context (§4.6)"},
   {"input":"..","type":"timerange","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00,min=1h,max=2h","expect":{"error":"invalid_context"},"note":"定義域の Duration どうしも invalid_context (§4.6)"},
   {"input":"now","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z/D,offset=+09:00","expect":{"normalized":"2026-12-01T00:00:00+09:00"},"note":"now の式の暦の演算は先に確定したオフセットで行う (§5.5)"},
-  {"input":"..","type":"timerange","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00,max=2026-12-31 00:00","expect":{"normalized":"..2026-12-31T00:00:00Z"},"note":"定義域の式に空白の日時を書ける"}
+  {"input":"..","type":"timerange","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00,max=2026-12-31 00:00","expect":{"normalized":"..2026-12-31T00:00:00Z"},"note":"定義域の式に空白の日時を書ける"},
+  {"input":"now","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00,tz_enabled=yes","expect":{"error":"invalid_context"},"note":"tz_enabled は true・false・空のどれか (§5.5)"},
+  {"input":"now","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00,tz_enabled=TRUE","expect":{"error":"invalid_context"},"note":"tz_enabled の値は小文字の true か false (§5.5)"},
+  {"input":"2026-07-01T12:00","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+01:00,tz=Europe/Berlin,tz_enabled=true","expect":{"normalized":"2026-07-01T12:00:00+01:00"},"note":"基本版は tz_enabled=true でも false として解釈し、tz の夏時間の規則を使わずに offset で読む (§5.5)"},
+  {"input":"2026-07-01T12:00","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+01:00,tz=Europe/Berlin,tz_enabled=","expect":{"normalized":"2026-07-01T12:00:00+01:00"},"note":"空の tz_enabled は false (§5.5)"}
 ]
