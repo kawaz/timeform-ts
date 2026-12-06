@@ -25,6 +25,14 @@ test *args:
 check:
     bun x tsc --noEmit
 
+# copy fixtures/ of the spec repo (kawaz/timeform) at <rev> into test/fixtures/timeform/ and pin the commit (source: $TIMEFORM_SPEC_REPO, default ../../timeform/main)
+update-fixtures rev:
+    scripts/fixtures.sh update "$1"
+
+# check that test/fixtures/timeform/ matches fixtures/ of the pinned commit
+verify-fixtures:
+    scripts/fixtures.sh verify
+
 # ---------- gates ----------
 
 # working copy is clean
@@ -40,5 +48,5 @@ check-on-default-branch:
 # ---------- push ----------
 
 # push default branch to origin
-push: check-on-default-branch ensure-clean check test
+push: check-on-default-branch ensure-clean verify-fixtures check test
     bump-semver vcs push --branch "$(bump-semver vcs get default-branch)" --jj-bookmark-auto-advance

@@ -1,0 +1,19 @@
+[
+  {"input":"now","type":"timestamp","context":"now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=Asia/Tokyo,min=,max=now","expect":{"normalized":"2026-12-01T07:27:32.128+09:00"},"note":"§5.5 の書き出しの例"},
+  {"input":"..","type":"timerange","context":"now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=Asia/Tokyo,min=,max=now","expect":{"normalized":"..2026-12-01T07:27:32.128+09:00"},"note":"§5.5 の書き出しの例"},
+  {"input":"now","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00,tz=EST5EDT,M3.2.0,M11.1.0","expect":{"normalized":"2026-11-30T15:20:45.5Z"},"note":"直後にキーと = が続かない , は値の一部。tz は値を見ずに読み捨てる (§5.5)"},
+  {"input":"now/D","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00,offset=+09:00","expect":{"normalized":"2026-12-01T00:00:00+09:00"},"note":"同じキーは後に書いたものを使う (§5.5)"},
+  {"input":"now","type":"timestamp","context":"baz,now=2026-11-30T15:20:45.5Z,offset=+00:00,foo=bar","expect":{"normalized":"2026-11-30T15:20:45.5Z"},"note":"= を含まない要素と未定義のキーは読み捨てる (§5.5)"},
+  {"input":"now","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00,max=now,x","expect":{"error":"invalid_context"},"note":"直後にキーと = が続かない , は値の一部なので、max の式が now,x になる (§5.5)"},
+  {"input":"now/D","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=z","expect":{"normalized":"2026-11-30T00:00:00Z"},"note":"offset の z は小文字も可 (§5.5)"},
+  {"input":"now/D","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+0900","expect":{"normalized":"2026-12-01T00:00:00+09:00"},"note":"コロンなしの offset (§5.5)"},
+  {"input":"now/D","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+091859","expect":{"normalized":"2026-12-01T00:00:00+09:18:59"},"note":"秒まである offset (§5.5)"},
+  {"input":"now","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+09","expect":{"error":"invalid_context"},"note":"時だけの offset (§5.5)"},
+  {"input":"now","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=09:00","expect":{"error":"invalid_context"},"note":"符号のない offset (§5.5)"},
+  {"input":"now","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+24:00","expect":{"error":"invalid_context"},"note":"offset の時は 00–23 (§4.2、§5.5)"},
+  {"input":"now","type":"timestamp","context":"now=5m,offset=+00:00","expect":{"error":"invalid_context"},"note":"now の式の構文の誤りも invalid_context (§4.6)"},
+  {"input":"now","type":"timestamp","context":"now=2026-13-01,offset=+00:00","expect":{"error":"invalid_context"},"note":"now の式の欄の値の誤りも invalid_context (§4.6)"},
+  {"input":"..","type":"timerange","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00,min=1h,max=2h","expect":{"error":"invalid_context"},"note":"定義域の Duration どうしも invalid_context (§4.6)"},
+  {"input":"now","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z/D,offset=+09:00","expect":{"normalized":"2026-12-01T00:00:00+09:00"},"note":"now の式の暦の演算は先に確定したオフセットで行う (§5.5)"},
+  {"input":"..","type":"timerange","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00,max=2026-12-31 00:00","expect":{"normalized":"..2026-12-31T00:00:00Z"},"note":"定義域の式に空白の日時を書ける"}
+]

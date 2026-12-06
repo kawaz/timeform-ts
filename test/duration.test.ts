@@ -1,26 +1,9 @@
 // §4.1 期間の評価、§4.5「単体の期間」
 import { describe, expect, test } from 'bun:test'
-import { normalizeDuration, parseDuration, parseDurationSafe } from '../src/ms/index.ts'
+import { parseDuration, parseDurationSafe } from '../src/ms/index.ts'
 import { ctx, expectError } from './helpers.ts'
 
 describe('§4.5 単体の期間 (値は §5.4 の正規化の形)', () => {
-  test.each([
-    ['1500us', '1ms500us'],
-    ['1µs', '1us'], // U+00B5
-    ['1μs', '1us'], // U+03BC
-    ['1h30m', '1h30m'],
-    ['30m1h', '1h30m'],
-    ['1h1h', '2h'],
-    ['1m-2m+3m', '2m'],
-    ['0h-1h', '0s-1h'],
-    ['0.5ms', '500us'],
-    ['0.4ms0.4ms', '800us'],
-    ['0.1ms0.2ms', '300us'],
-    ['0.4ns0.4ns', '0.8ns'], // 小数も持てる実装なので 0.8ns のまま
-  ])('%s → %s', (input, expected) => {
-    expect(normalizeDuration(input)).toBe(expected)
-  })
-
   test('値は ms 単位の number (500us は 0.5)', () => {
     expect(parseDuration('500us')).toBe(0.5)
     expect(parseDuration('1h30m')).toBe(5_400_000)
