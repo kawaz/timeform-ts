@@ -292,9 +292,7 @@ export function defineApi<TS, DUR, R>(v: Variant<TS, DUR, R>): Api<TS, DUR> {
   }
 
   const parseContextString = (s: string, base?: InitOf<TS>): InitOf<TS> => {
-    // 基本版は受け取った tz を持たない (§5.5)。base の tz も返さない
     const out: InitOf<TS> = { ...base }
-    delete out.tz
     if (s === '') return out
     const entries = splitContextString(s)
     const offsetEntry = entries.get('offset')
@@ -315,7 +313,9 @@ export function defineApi<TS, DUR, R>(v: Variant<TS, DUR, R>): Api<TS, DUR> {
     let offsetFromString: ContextEntry | undefined
     if (offsetEntry !== undefined || tzEntry !== undefined || tzEnabledEntry !== undefined) {
       out.offset = nonEmpty(offsetEntry?.value)
-      // 読んだ tz_enabled は返す (基本版は解釈に使わないが、タイムゾーンあり版で false を運べるように。空なら undefined)
+      // 読んだ tz と tz_enabled は検査せずに (tz_enabled は値の形だけ検査して) 返す。基本版は解釈に使わないが、
+      // 同じ init をタイムゾーンあり版に渡した時に運べるようにする (空なら undefined)
+      out.tz = nonEmpty(tzEntry?.value)
       out.tzEnabled = tzEnabledEntry?.value === 'true' ? true : tzEnabledEntry?.value === 'false' ? false : undefined
       offsetFromString = offsetEntry
     }

@@ -55,7 +55,7 @@ p.tz: string | undefined            // 渡したタイムゾーン名のまま (
 
 ### 6.3 コンテキストの文字列
 
-- **置き換え** (`parseContextString` の項の「`tz` は §5.5 のとおり値を検査せずに読み捨て、返す `ParserContextInit` には `tz` を入れない (`base` の `tz` も残さない)」の文): `tz` は返す `ParserContextInit` の `tz` に入れる (この版では解釈に使う)。`parseContextString` は `tz` の値を検査しない。値の形と、知らない名前・扱えない名前の検査は、その `ParserContextInit` からコンテキストを作るとき (`newParserContext`) に行う。
+- **置き換え** (`parseContextString` の項の「この版は `tz` と `tzEnabled` を解釈に使わない」で始まる文): この版では `tz` と `tzEnabled` を解釈に使う。`parseContextString` は `tz` の値を検査しない。値の形と、知らない名前・扱えない名前の検査は、その `ParserContextInit` からコンテキストを作るとき (`newParserContext`) に行う。
 
 ### 6.4 実行環境のローカルのオフセットの問い合わせ
 
