@@ -285,6 +285,17 @@ describe('§6.3 readContextEnv', () => {
     }
   })
 
+  test('env を省略し、process がない実行環境 (ブラウザなど) では未設定として base をそのまま返す', () => {
+    const saved = Reflect.get(globalThis, 'process')
+    try {
+      Reflect.set(globalThis, 'process', undefined)
+      expect(readContextEnv({ now: NOW, offset: '+09:00' })).toEqual({ now: NOW, offset: '+09:00' })
+      expect(readContextEnvSafe().ok).toBe(true)
+    } finally {
+      Reflect.set(globalThis, 'process', saved)
+    }
+  })
+
   test('Safe 版は誤りを Result で返す', () => {
     expectError(readContextEnvSafe({}, { TIMEFORM_CONTEXT: 'offset=9' }), 'invalid_context')
     expect(readContextEnvSafe({}, { TIMEFORM_CONTEXT: 'offset=Z' }).ok).toBe(true)

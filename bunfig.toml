@@ -1,0 +1,3 @@
+# bun test が見るのは test/ だけ (セッションの一時ディレクトリ tmp.local/ に置いた写しのテストを拾わないため)
+[test]
+root = "./test"

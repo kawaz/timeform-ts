@@ -88,6 +88,7 @@ describe('§4.1 期間の範囲 (§6: 絶対値が 2^53 − 1 ms まで)', () =>
   test('範囲の境界', () => {
     expect(parseDuration('9007199254740991ms')).toBe(Number.MAX_SAFE_INTEGER)
     expect(parseDuration('0s-9007199254740991ms')).toBe(-Number.MAX_SAFE_INTEGER)
+    expectError(parseDurationSafe('9007199254740992ms'), 'out_of_range')
     expectError(parseDurationSafe('9007199254740993ms'), 'out_of_range')
     expectError(parseDurationSafe('0s-9007199254740993ms'), 'out_of_range')
   })

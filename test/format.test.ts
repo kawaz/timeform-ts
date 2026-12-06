@@ -107,6 +107,21 @@ describe('§5.2 期間', () => {
     expect(f(0)).toBe('0m0s')
   })
 
+  test('各オプションに undefined を渡すと既定値 (exactOptionalPropertyTypes でも渡せる)', () => {
+    const opts: FormatDurationOptions = {
+      maxUnits: undefined,
+      maxUnit: undefined,
+      minUnit: undefined,
+      digits: undefined,
+      padUnits: undefined,
+      padFirstUnit: undefined,
+      padDigits: undefined,
+      roundingMode: undefined,
+    }
+    expect(f(S, opts)).toBe('0m1s')
+    expect(f(D + 2 * H + 30 * M, opts)).toBe('1d2h')
+  })
+
   test('例 (単位の範囲と小数)', () => {
     expect(f(12_345_678, { maxUnits: 1, maxUnit: 'ms', minUnit: 'ms' })).toBe('12345678ms')
     expect(f(365.2422 * D, { maxUnits: 1, maxUnit: 'd', minUnit: 'd', digits: 4 })).toBe('365.2422d')
@@ -260,6 +275,12 @@ describe('§5.4 正規化', () => {
     expect(normalizeTimeRange('..', { now: NOW, offset: 'Z' })).toBe('..')
     expectError(normalizeTimeRangeSafe('1h..2h', { now: NOW, offset: 'Z' }), 'range_without_anchor')
     expectError(normalizeDurationSafe('-1h'), 'syntax')
+  })
+
+  test('区間: Safe 版は init の誤りも Result で返す', () => {
+    expectError(normalizeTimeRangeSafe('..', { now: Number.POSITIVE_INFINITY, offset: 'Z' }), 'invalid_number')
+    expectError(normalizeTimeRangeSafe('..', { now: NOW, offset: 'x' }), 'invalid_context')
+    expectError(normalizeTimeRangeSafe('..', { now: NOW, offset: 'Z', min: 'x' }), 'invalid_context')
   })
 
   test('日時を正規化した文字列を解釈し直すと同じ値', () => {
