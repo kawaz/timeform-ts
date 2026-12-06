@@ -1,12 +1,12 @@
-// /ms 版の出力 (§5.1–§5.4)
+// 出力 (§5.1–§5.4)。版をまたいで共有する。値は ms 単位の 10 進 (Dec) で受け取る
+// (小数も持てる実装は最短の 10 進数 (§5.1) にしたもの、整数で持つ実装は精度の整数倍の値そのもの)
 
-import { civilFromDays, MS_PER_DAY_BIG } from '../core/calendar.ts'
+import { civilFromDays, MS_PER_DAY_BIG } from './calendar.ts'
 import {
   type Dec,
   decAbs,
   decAdd,
   decFloorDiv,
-  decFromNumber,
   decInt,
   decMulInt,
   decRoundToIncrement,
@@ -15,14 +15,14 @@ import {
   decToParts,
   pow10,
   type RoundingMode,
-} from '../core/decimal.ts'
-import { formatOffsetSeconds } from '../core/parser.ts'
+} from './decimal.ts'
+import { formatOffsetSeconds } from './parser.ts'
 
 // ---------- 日時 (§5.1) ----------
 
-// v を、オフセット off (秒) の RFC 3339 の形にする。小数秒は最短の 10 進数 (§5.1) から作る
-export function formatEpochMs(v: number, off: number): string {
-  const local = decAdd(decFromNumber(v), decInt(BigInt(off) * 1000n))
+// epoch からの ms の値 v を、オフセット off (秒) の RFC 3339 の形にする。小数秒は v の桁から末尾の 0 を削った形
+export function formatTimestampDec(v: Dec, off: number): string {
+  const local = decAdd(v, decInt(BigInt(off) * 1000n))
   const days = decFloorDiv(local, decInt(MS_PER_DAY_BIG))
   const rem = decSub(local, decInt(days * MS_PER_DAY_BIG)) // 0 以上 1 日未満
   const { int: msOfDay, frac: subMs } = decToParts(rem)
@@ -161,9 +161,8 @@ function followerPadWidth(k: number): number {
   return k === IDX_D ? 1 : padWidth(k)
 }
 
-export function formatDurationMs(d: number, opts: FormatDurationOptions): string {
+export function formatDurationDec(value: Dec, opts: FormatDurationOptions): string {
   const o = resolveOptions(opts)
-  const value = decFromNumber(d)
   // 1. 単位を選ぶ
   const first = selectUnits(decompose(decAbs(value), o.maxIdx).comps, o)
   // 2. 打ち切り位置で丸める
@@ -198,8 +197,7 @@ export function formatDurationMs(d: number, opts: FormatDurationOptions): string
 
 // ---------- 正規化 (§5.4) ----------
 
-export function normalizeDurationMs(v: number): string {
-  const value = decFromNumber(v)
+export function normalizeDurationDec(value: Dec): string {
   if (decSign(value) === 0) return '0s'
   const { comps, rest } = decompose(decAbs(value), IDX_D)
   let out = ''

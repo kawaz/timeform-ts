@@ -21,6 +21,7 @@ export function pow10(n: number): bigint {
 }
 
 export const DEC_ZERO: Dec = { m: 0n, e: 0 }
+const DEC_ONE: Dec = { m: 1n, e: 0 }
 
 export function decInt(m: bigint): Dec {
   return { m, e: 0 }
@@ -226,4 +227,10 @@ export function decToParts(a: Dec): { int: bigint; frac: string } {
   const fracNum = n.m % q
   const frac = n.e === 0 ? '' : fracNum.toString().padStart(n.e, '0')
   return { int, frac }
+}
+
+// a を整数に丸めた値 (整数で持つ実装への変換に使う)
+export function decRoundToInteger(a: Dec, mode: RoundingMode): bigint {
+  const r = decRoundToIncrement(a, DEC_ONE, mode)
+  return r.m / pow10(r.e)
 }
