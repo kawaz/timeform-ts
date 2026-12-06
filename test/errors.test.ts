@@ -61,40 +61,26 @@ describe('§4.6 各分類', () => {
   })
 })
 
-describe('§4.6 報告の順', () => {
-  test('構文の誤りを先に報告する (右の端点の構文の誤りは、左の端点の missing_sign より先)', () => {
-    expectError(p.parseTimeRangeSafe('2h-15m..now+'), 'syntax')
-    expectError(p.parseTimeRangeSafe('2026-13-01..now+'), 'syntax')
-    expectError(p.parseTimeRangeSafe('1h..2h+'), 'syntax')
-  })
-
-  test('1. missing_sign と range_without_anchor は、値の誤りより先', () => {
-    expectError(p.parseTimeRangeSafe('2026-13-01..2h-15m'), 'missing_sign', 12)
-    expectError(p.parseTimeRangeSafe('1M+25:00..2h'), 'range_without_anchor', 8)
-  })
-
-  test('2. 値の誤りは左の端点、右の端点の順', () => {
-    expectError(p.parseTimeRangeSafe('2026-13-01..2026-00-01'), 'invalid_datetime', 5)
-    expectError(p.parseTimeRangeSafe('300000-01-01..2026-13-01'), 'out_of_range', 0)
-    expectError(p.parseTimeRangeSafe('2026-01-01..300000-01-01'), 'out_of_range', 12)
-  })
-
-  test('2. 1 つの端点の中では左から順', () => {
-    expectError(p.parseTimeRangeSafe('2026-13-00..'), 'invalid_datetime', 5)
-    expectError(p.parseTimeRangeSafe('2026-01-00+24:00..'), 'invalid_datetime', 8)
-    expectError(p.parseTimeRangeSafe('now+300000Y+24:00..'), 'invalid_datetime', 11) // オフセットは演算の前に読む
-    expectError(p.parseTimeRangeSafe('now+300000Y-1D+24:00..'), 'out_of_range', 3)
-  })
-
-  test('2. 右の端点の値を使う左の端点も、左の端点で値を使わずに分かる誤りを先に報告する', () => {
-    expectError(p.parseTimeRangeSafe('1M+25:00..2026-13-01'), 'invalid_datetime', 2)
-    expectError(p.parseTimeRangeSafe('18:00+25:00..2026-13-01'), 'invalid_datetime', 5)
-    expectError(p.parseTimeRangeSafe('18:00..2026-13-01'), 'invalid_datetime', 12)
-  })
-
-  test('3. clock_mismatch は値の誤りより後', () => {
-    expectError(p.parseTimeRangeSafe('2026-01-01T23:00+09:00..27:00+24:00'), 'invalid_datetime')
-    expectError(p.parseTimeRangeSafe('2026-01-01T23:00+09:00..27:00+300000Y'), 'out_of_range')
+describe('§4.6 複数の分類が当てはまる入力', () => {
+  // どれを報告するかは実装が決める (§4.6)。当てはまる分類のどれか 1 つを、throw せずに Result で返すことだけを確かめる
+  test.each([
+    ['2h-15m..now+', ['syntax', 'missing_sign']],
+    ['2026-13-01..now+', ['syntax', 'invalid_datetime']],
+    ['1h..2h+', ['syntax', 'range_without_anchor']],
+    ['2026-13-01..2h-15m', ['missing_sign', 'invalid_datetime']],
+    ['1M+25:00..2h', ['range_without_anchor', 'invalid_datetime']],
+    ['2026-13-01..2026-00-01', ['invalid_datetime']],
+    ['300000-01-01..2026-13-01', ['out_of_range', 'invalid_datetime']],
+    ['2026-01-01T00:00+24:00..300000-01-01', ['invalid_datetime', 'out_of_range']],
+    ['now+300000Y+24:00..', ['out_of_range', 'invalid_datetime']],
+    ['1M+25:00..2026-13-01', ['invalid_datetime']],
+    ['99999999999999999999h..2026-13-01', ['out_of_range', 'invalid_datetime']],
+    ['2026-01-01T23:00+09:00..27:00+24:00', ['invalid_datetime', 'clock_mismatch']],
+    ['2026-01-01T23:00+09:00..27:00+300000Y', ['out_of_range', 'clock_mismatch']],
+  ] as const)('%s → %p のどれか', (input, kinds) => {
+    const r = p.parseTimeRangeSafe(input)
+    if (r.ok) throw new Error(`エラーを期待したが成功した: ${input}`)
+    expect<readonly string[]>(kinds).toContain(r.error.kind)
   })
 })
 

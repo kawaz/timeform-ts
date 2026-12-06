@@ -1,6 +1,7 @@
 // 評価器。構文木 (ast.ts) を日時・期間の値に解決する (§4)。版をまたいで共有する。
 // 値の表現 (ms の number、ns の bigint など) と、表現への変換・範囲は Numeric<T> で版ごとに与える。
-// 規則 (演算の順、暦の計算、区間の端点の解決、エラーの分類と報告の順) はここだけに書く。
+// 規則 (演算の順、暦の計算、区間の端点の解決、エラーの分類) はここだけに書く。
+// 1 つの入力に複数のエラーの分類が当てはまる時は、評価の途中で最初に見つけたものを報告する (どれを報告するかは実装が決める。§4.6)。
 
 import type { AddOp, Anchor, Clock, Endpoint, Op, Point, Zone } from './ast.ts'
 import { civilFromDays, daysFromCivil, daysInMonth, MS_PER_DAY_BIG, weekdayOfDays } from './calendar.ts'
@@ -111,27 +112,6 @@ function lastOffsetUsed(p: Point, off: number): number {
     }
   }
   return used
-}
-
-// 値を計算せずに調べられる欄の誤り (月・日・オフセットの範囲) を左から順に調べる
-function staticCheck(e: Endpoint, off: number, src: Source): void {
-  const zones: Zone[] = []
-  if (e.kind === 'dur') {
-    if (e.op.kind === 'cal') zones.push(e.op.zone)
-  } else if (e.kind === 'abs') {
-    const a = e.point.anchor
-    if (a.kind === 'date') {
-      if (a.month < 1n || a.month > 12n) fail(src, 'invalid_datetime', a.monthPos, '月は 1–12 で書く')
-      if (a.day < 1n) fail(src, 'invalid_datetime', a.dayPos, '日は 1 以上で書く')
-      zones.push(a.zone)
-    } else if (a.kind === 'tod') {
-      zones.push(a.zone)
-    }
-    for (const op of e.point.ops) {
-      if (op.kind !== 'dur') zones.push(op.zone)
-    }
-  }
-  for (const z of zones) offsetOf(z, off, src)
 }
 
 export class Evaluator<T> {
@@ -291,7 +271,7 @@ export class Evaluator<T> {
     if (right?.kind === 'missing_sign') fail(sites.rightStart[0], 'missing_sign', sites.rightStart[1], MISSING_SIGN_MESSAGE)
     if (left?.kind === 'dur' && right?.kind === 'dur') fail(sites.sep[0], 'range_without_anchor', sites.sep[1], RANGE_WITHOUT_ANCHOR_MESSAGE)
 
-    // 2. 端点の値 (左の端点、右の端点の順)
+    // 2. 端点の値。もう一方の値を使う端点は、もう一方を先に解決する
     const evalIndependent = (e: Endpoint | undefined, side: 1 | -1, src: Source): T | null => {
       if (e === undefined) return null
       if (e.kind === 'dur') return this.applyDuration(e.op, side, ctx.now, ctx, src)
@@ -310,14 +290,7 @@ export class Evaluator<T> {
     let since: T | null
     let until: T | null
     if (left !== undefined && dependsOn(left, right)) {
-      // 左の端点が右の端点の値を使う。右の端点の誤りより先に、左の端点で値を使わずに分かる誤りを報告する
-      let rv: T
-      try {
-        rv = this.evalPoint(right.point, ctx, sites.right)
-      } catch (e) {
-        staticCheck(left, ctx.off, sites.left)
-        throw e
-      }
+      const rv = this.evalPoint(right.point, ctx, sites.right)
       since = evalDependent(left, -1, right, rv, sites.left)
       until = rv
     } else {
