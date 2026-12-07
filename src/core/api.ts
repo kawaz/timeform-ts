@@ -1,4 +1,4 @@
-// 公開 API の組み立て (§6.1–§6.3)。版をまたいで共有する。
+// 公開 API の組み立て (API 1.1–1.3)。版をまたいで共有する。
 // 版ごとの違い (日時の型 TS、期間の型 DUR、評価器の内部の値 R、引数の検査と変換) は Variant で与え、
 // コンテキストの作り方、コンテキストの文字列、出力と正規化の規則はここだけに書く。
 
@@ -20,14 +20,14 @@ export type Variant<TS, DUR, R> = {
   timeZoneName(): string | undefined
   // 引数の now (ParserContextInit.now、withNow の now)。値の誤りは TimeformError を throw する
   nowArg(now: TS): R
-  // format 系の関数に渡す値。値の誤りは RangeError を throw する (§6.2)
+  // format 系の関数に渡す値。値の誤りは RangeError を throw する (API 1.2)
   timestampArg(ts: TS): R
   durationArg(d: DUR): R
   // 検査せずに内部の値にする (コンテキストが持つ now の書き出しに使う)
   rawTimestamp(ts: TS): R
   timestamp(v: R): TS
   duration(v: R): DUR
-  // 出力 (§5) に渡す ms 単位の 10 進の値
+  // 出力 (仕様「出力と正規化」) に渡す ms 単位の 10 進の値
   toDecMs(v: R): Dec
 }
 
@@ -83,7 +83,7 @@ function endpointSites(left: Source, right: Source): RangeSites {
   return { left, right, sep: [right, 0], leftStart: [left, 0], rightStart: [right, 0] }
 }
 
-// 定義域 (§4.4) を解決する。誤りはすべて invalid_context
+// 定義域 (仕様「定義域」) を解決する。誤りはすべて invalid_context
 function resolveDomain<R>(
   ev: Evaluator<R>,
   min: string | undefined,
@@ -114,9 +114,9 @@ function makeState<TS, DUR, R>(v: Variant<TS, DUR, R>, init: InitOf<TS>): State<
   const now = init.now === undefined ? v.currentNow() : v.nowArg(init.now)
   const offsetText = nonEmpty(init.offset)
   const omitted = offsetText === undefined
-  // オフセットを省略した場合は、コンテキストを作る時点 (実際の現在時刻) のローカルのオフセット (§0、§6)
+  // オフセットを省略した場合は、コンテキストを作る時点 (実際の現在時刻) のローカルのオフセット (仕様「オフセットの扱い」、API 1)
   const off = offsetText === undefined ? localOffsetSecondsAt(Date.now()) : parseInitOffset(offsetText, offsetText, 0)
-  // 受け取った tz は持たない (基本版は解釈にも書き出しにも使わない。§5.5)。
+  // 受け取った tz は持たない (基本版は解釈にも書き出しにも使わない。仕様「読み込み」)。
   // p.tz と書き出す tz は、オフセットを省略して実行環境のローカルのオフセットを使う場合の、実行環境のタイムゾーン名だけ
   const tz = omitted ? v.timeZoneName() : undefined
   const min = nonEmpty(init.min)
@@ -299,7 +299,7 @@ export function defineApi<TS, DUR, R>(v: Variant<TS, DUR, R>): Api<TS, DUR> {
     const tzEntry = entries.get('tz')
     const tzEnabledEntry = entries.get('tz_enabled')
 
-    // tz_enabled は true・false・空のどれか。基本版は値によらず false として解釈する (§5.5。ParserContextInit の tzEnabled も同じ)
+    // tz_enabled は true・false・空のどれか。基本版は値によらず false として解釈する (仕様「読み込み」。ParserContextInit の tzEnabled も同じ)
     if (tzEnabledEntry !== undefined && !['', 'true', 'false'].includes(tzEnabledEntry.value)) {
       throw new TimeformError(
         'invalid_context',

@@ -1,9 +1,9 @@
-// §4.1 期間の評価、§4.5「単体の期間」
+// 仕様「期間の評価」、「解決例」の「単体の期間」
 import { describe, expect, test } from 'bun:test'
 import { parseDuration, parseDurationSafe } from '../src/ms/index.ts'
 import { ctx, expectError } from './helpers.ts'
 
-describe('§4.5 単体の期間 (値は §5.4 の正規化の形)', () => {
+describe('解決例: 単体の期間 (値は仕様「正規化」の形)', () => {
   test('値は ms 単位の number (500us は 0.5)', () => {
     expect(parseDuration('500us')).toBe(0.5)
     expect(parseDuration('1h30m')).toBe(5_400_000)
@@ -36,7 +36,7 @@ describe('§4.5 単体の期間 (値は §5.4 の正規化の形)', () => {
     expect(r.error?.message).toContain(hint)
   })
 
-  test('暦の単位・切り捨て・T は期間の式に書けない (§3.1)', () => {
+  test('暦の単位・切り捨て・T は期間の式に書けない (仕様「単位と項の基本規則」)', () => {
     for (const s of ['1M', '1D', '1Y', '1d/D', '1hT13:00', '1h+1M']) {
       const r = parseDurationSafe(s)
       expectError(r, 'syntax')
@@ -44,7 +44,7 @@ describe('§4.5 単体の期間 (値は §5.4 の正規化の形)', () => {
     }
   })
 
-  test('案内のために認識する綴りは最長一致の対象 (§3.1)', () => {
+  test('案内のために認識する綴りは最長一致の対象 (仕様「単位と項の基本規則」)', () => {
     // 1msec を 1ms と ec に、1mins を 1m と ins に分けて読まない
     for (const s of ['1msec', '1mins', '1week', '1weeks', '1days', '1hour', '1hours', '1hr', '1hrs', '1min', '1minute', '1minutes', '1sec', '1secs', '1second', '1seconds', '1millisec', '1milliseconds', '1micros', '1microsec', '1microseconds', '1nsec', '1nanos', '1nanosec', '1nanoseconds']) {
       const r = parseDurationSafe(s)
@@ -53,7 +53,7 @@ describe('§4.5 単体の期間 (値は §5.4 の正規化の形)', () => {
     }
   })
 
-  test('大文字の単位や数字以外は受け付けない (§2)', () => {
+  test('大文字の単位や数字以外は受け付けない (仕様「字句」)', () => {
     for (const s of ['1H', '1Ms', '１h', '1h ', ' 1h', '1 h', '1.h', '.5h', '']) expectError(parseDurationSafe(s), 'syntax')
   })
 
@@ -67,7 +67,7 @@ describe('§4.5 単体の期間 (値は §5.4 の正規化の形)', () => {
   })
 })
 
-describe('§4.1 期間の範囲 (§6: 絶対値が 2^53 − 1 ms まで)', () => {
+describe('期間の評価: 期間の範囲 (API 1: 絶対値が 2^53 − 1 ms まで)', () => {
   test('範囲の境界', () => {
     expect(parseDuration('9007199254740991ms')).toBe(Number.MAX_SAFE_INTEGER)
     expect(parseDuration('0s-9007199254740991ms')).toBe(-Number.MAX_SAFE_INTEGER)
@@ -85,7 +85,7 @@ describe('§4.1 期間の範囲 (§6: 絶対値が 2^53 − 1 ms まで)', () =>
     expect(parseDuration('9007199254740991.4ms')).toBe(Number.MAX_SAFE_INTEGER)
   })
 
-  test('途中の値が範囲を出ても、合計が範囲内なら受け付ける (§4.1 は合計を 1 回だけ変換する)', () => {
+  test('途中の値が範囲を出ても、合計が範囲内なら受け付ける (仕様「期間の評価」は合計を 1 回だけ変換する)', () => {
     expect(parseDuration('9007199254740991ms1ms-1ms')).toBe(Number.MAX_SAFE_INTEGER)
   })
 })

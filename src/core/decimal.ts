@@ -1,6 +1,6 @@
 // 10 進の値を正確に扱うための小さな演算群。
 // 値は m × 10^-e (m は bigint、e は 0 以上の整数) で表す。
-// 式に書かれた数を 10 進のまま正確に合計し (§0、§4.1)、最後に 1 回だけ number に変換するために使う。
+// 式に書かれた数を 10 進のまま正確に合計し (仕様「数値型と精度」「期間の評価」)、最後に 1 回だけ number に変換するために使う。
 
 export type Dec = { readonly m: bigint; readonly e: number }
 
@@ -142,7 +142,7 @@ function bitLength(x: bigint): number {
 
 // 最も近い number に変換する (最も近い値が 2 つあれば偶数への丸め。IEEE 754 の既定)。
 // Design rationale: Number("…") による変換は、有効数字が 20 桁を超えると ECMAScript の仕様上
-// 実装依存の丸めを許すので (RoundMVResult)、§0 の「最も近い値」を保証するため自前で丸める。
+// 実装依存の丸めを許すので (RoundMVResult)、仕様「数値型と精度」の「最も近い値」を保証するため自前で丸める。
 export function decToNumber(a: Dec): number {
   if (a.m === 0n) return 0
   const neg = a.m < 0n
@@ -190,7 +190,7 @@ export function decToNumber(a: Dec): number {
   return neg ? -v : v
 }
 
-// number を最短の 10 進数 (JS が number を文字列にするときと同じ。§5.1) として Dec にする
+// number を最短の 10 進数 (JS が number を文字列にするときと同じ。仕様「日時の出力」) として Dec にする
 export function decFromNumber(x: number): Dec {
   const str = String(x)
   const match = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(str)

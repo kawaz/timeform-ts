@@ -1,5 +1,5 @@
-// 字句と文法 (§2、§3) を読み、構文木 (ast.ts) にする。版をまたいで共有する。
-// ここで見つけた誤りはすべて syntax (§4.6)。欄の値の範囲 (invalid_datetime) と値の範囲 (out_of_range) は評価器が調べる。
+// 字句と文法 (仕様「字句と文法」) を読み、構文木 (ast.ts) にする。版をまたいで共有する。
+// ここで見つけた誤りはすべて syntax (仕様「エラー分類」)。欄の値の範囲 (invalid_datetime) と値の範囲 (out_of_range) は評価器が調べる。
 
 import type { AddOp, Anchor, Clock, Endpoint, OffsetLit, Op, Point, RangeAst, TruncUnit, Zone } from './ast.ts'
 import { type Dec, DEC_ZERO, decAdd, decFromDigits, decMul, decNeg } from './decimal.ts'
@@ -35,7 +35,7 @@ const DUR_UNIT_TEXT: ReadonlyArray<readonly [string, DurUnit]> = [
   ['s', 's'],
 ]
 
-// 期間の単位ではないが、字句として認識して最長一致の対象に含め、正しい短い形を案内する綴り (§3.1)
+// 期間の単位ではないが、字句として認識して最長一致の対象に含め、正しい短い形を案内する綴り (仕様「単位と項の基本規則」)
 const MISSPELLED: ReadonlyArray<readonly [string, DurUnit]> = [
   ['week', 'w'], ['weeks', 'w'],
   ['day', 'd'], ['days', 'd'],
@@ -74,7 +74,7 @@ function matchUnit(s: string, i: number): UnitMatch | undefined {
   return undefined
 }
 
-// 位置 i から単位 (期間の単位・案内のために認識する綴り・暦の単位) が始まるか (§3.3)
+// 位置 i から単位 (期間の単位・案内のために認識する綴り・暦の単位) が始まるか (仕様「入力の判定と曖昧さの解消」)
 function isUnitAt(s: string, i: number): boolean {
   return matchUnit(s, i) !== undefined
 }
@@ -140,7 +140,7 @@ export function parseOffsetText(text: string): number | undefined {
   return m[1] === '-' ? -sec || 0 : sec
 }
 
-// §5.1 の出力の形 (Z、±HH:MM、±HH:MM:SS)
+// 仕様「日時の出力」の形 (Z、±HH:MM、±HH:MM:SS)
 export function formatOffsetSeconds(sec: number): string {
   if (sec === 0) return 'Z'
   const sign = sec < 0 ? '-' : '+'
@@ -152,7 +152,7 @@ export function formatOffsetSeconds(sec: number): string {
   return se === 0 ? `${sign}${p2(h)}:${p2(mi)}` : `${sign}${p2(h)}:${p2(mi)}:${p2(se)}`
 }
 
-// ---------- 入力の長さ (§2) ----------
+// ---------- 入力の長さ (仕様「字句」) ----------
 
 export function checkLength(s: string, src: Source): void {
   let count = 0
@@ -219,7 +219,7 @@ class Parser {
     if (!this.atEnd()) this.unexpected()
   }
 
-  // ----- 位置 i から始まる数字の並びの種類 (§3.3) -----
+  // ----- 位置 i から始まる数字の並びの種類 (仕様「入力の判定と曖昧さの解消」) -----
   digitStartKind(): DigitStart {
     const s = this.s
     const i = this.i
@@ -370,7 +370,7 @@ class Parser {
     return { kind: 'date', pos, year, month: BigInt(month), monthPos, day: BigInt(day), dayPos, clock, zone }
   }
 
-  // clock か clock_basic (§3)
+  // clock か clock_basic (仕様「文法定義」)
   private parseClock(): Clock {
     const pos = this.i
     const run = this.readDigits()
@@ -412,7 +412,7 @@ class Parser {
 
   // ----- オフセットと角括弧の注記 (zone) -----
 
-  // 位置 j からオフセットが始まるなら、その長さ (§3.3 のコロンなしのオフセットの規則を含む)
+  // 位置 j からオフセットが始まるなら、その長さ (仕様「入力の判定と曖昧さの解消」のコロンなしのオフセットの規則を含む)
   private offsetLengthAt(j: number): number {
     const s = this.s
     const c = s.charAt(j)
@@ -629,7 +629,7 @@ class Parser {
     const start = this.i
     if (this.atEnd() || this.atRangeSep()) return undefined
     if (isDigit(this.c()) && this.digitStartKind() === 'duration') {
-      // 符号なしの項で始まる端点。符号を補った形として読み、演算が続けば missing_sign (§4.3)
+      // 符号なしの項で始まる端点。符号を補った形として読み、演算が続けば missing_sign (仕様「区間の端点の解決」)
       const op = this.parseAddOpBody(start, 1)
       const ops = this.parseOps('other')
       return ops.length === 0 ? { kind: 'dur', start, op } : { kind: 'missing_sign', start }

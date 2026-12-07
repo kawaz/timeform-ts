@@ -1,4 +1,4 @@
-// §4.6 エラーの分類と報告の順、§6 の TimeformError (input / index / message)
+// 仕様「エラー分類」の分類と報告の順、API 1 の TimeformError (input / index / message)
 import { describe, expect, test } from 'bun:test'
 import {
   newParserContext,
@@ -12,7 +12,7 @@ import { ctx, expectError, NOW } from './helpers.ts'
 
 const p = ctx()
 
-describe('§4.6 各分類', () => {
+describe('エラー分類: 各分類', () => {
   test('syntax: 文法に合わない・256 文字を超える・結果を変えないオフセット・案内のための綴り', () => {
     expectError(p.parseTimestampSafe('now+'), 'syntax')
     expectError(p.parseTimestampSafe(`now${'+1h'.repeat(86)}`), 'syntax')
@@ -61,8 +61,8 @@ describe('§4.6 各分類', () => {
   })
 })
 
-describe('§4.6 複数の分類が当てはまる入力', () => {
-  // どれを報告するかは実装が決める (§4.6)。当てはまる分類のどれか 1 つを、throw せずに Result で返すことだけを確かめる
+describe('エラー分類: 複数の分類が当てはまる入力', () => {
+  // どれを報告するかは実装が決める (仕様「エラー分類」)。当てはまる分類のどれか 1 つを、throw せずに Result で返すことだけを確かめる
   test.each([
     ['2h-15m..now+', ['syntax', 'missing_sign']],
     ['2026-13-01..now+', ['syntax', 'invalid_datetime']],
@@ -84,7 +84,7 @@ describe('§4.6 複数の分類が当てはまる入力', () => {
   })
 })
 
-describe('§6 TimeformError の input と index', () => {
+describe('API 1 TimeformError の input と index', () => {
   test('input は失敗した文字列そのもの、index は UTF-16 の code unit で 0 始まり', () => {
     const r = p.parseTimestampSafe('now/D[\u{1F600}]+1X')
     expectError(r, 'syntax', 11)
@@ -134,7 +134,7 @@ describe('§6 TimeformError の input と index', () => {
   })
 })
 
-describe('§6 エラーの message (原因と対処法)', () => {
+describe('API 1 エラーの message (原因と対処法)', () => {
   test.each([
     ['duration', '500msec', '500ms'],
     ['duration', '1millis', '1ms'],

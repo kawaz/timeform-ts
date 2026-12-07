@@ -1,4 +1,4 @@
-// §1 コンテキスト、§5.5 コンテキストの文字列、§6.1 ParserContext、§6.3
+// 仕様「コンテキスト」「コンテキスト文字列」、API 1.1 ParserContext、API 1.3
 import { describe, expect, test } from 'bun:test'
 import { runtimeTimeZoneName } from '../src/core/local.ts'
 import {
@@ -13,7 +13,7 @@ import {
 } from '../src/ms/index.ts'
 import { ctx, expectError, NOW, range, z } from './helpers.ts'
 
-describe('§6.1 newParserContext', () => {
+describe('API 1.1 newParserContext', () => {
   test('now とオフセットを作成時に確定する', () => {
     const p = newParserContext({ now: NOW, offset: '+0900' })
     expect(p.now).toBe(NOW)
@@ -37,7 +37,7 @@ describe('§6.1 newParserContext', () => {
     expect(z(p.parseTimestamp('now'))).toBe('2026-01-01T00:00:59.9995Z')
   })
 
-  test('受け取った tz は持たない。p.tz は、オフセットを省略した場合だけ実行環境のタイムゾーン名 (§5.5 の書き出す tz)', () => {
+  test('受け取った tz は持たない。p.tz は、オフセットを省略した場合だけ実行環境のタイムゾーン名 (仕様「書き出し」の tz)', () => {
     expect(newParserContext({ now: NOW, offset: 'Z', tz: 'Europe/Berlin' }).tz).toBeUndefined()
     expect(newParserContext({ now: NOW, offset: 'Z' }).tz).toBeUndefined()
     expect(newParserContext({ now: NOW }).tz).toBe(runtimeTimeZoneName())
@@ -85,7 +85,7 @@ describe('§6.1 newParserContext', () => {
   })
 })
 
-describe('§6.1 withNow', () => {
+describe('API 1.1 withNow', () => {
   test('now だけを差し替え、オフセットと tz は変えない。定義域は新しい now で解決し直す', () => {
     const p = newParserContext({ now: NOW, min: '1d', max: 'now' })
     const q = p.withNow(NOW + 86_400_000)
@@ -114,7 +114,7 @@ describe('§6.1 withNow', () => {
   })
 })
 
-describe('§5.5 コンテキストの文字列の分け方', () => {
+describe('コンテキスト文字列の分け方', () => {
   const base: ParserContextInit = { now: NOW, offset: '+01:00', tz: 'Europe/Berlin', min: '30d', max: 'now' }
 
   test('仕様の例を読む', () => {
@@ -216,7 +216,7 @@ describe('§5.5 コンテキストの文字列の分け方', () => {
   })
 })
 
-describe('§5.5 読み込みの評価順', () => {
+describe('コンテキスト文字列の読み込みの評価順', () => {
   test('now=now/D,offset=+09:00 は +09:00 での今日の 00:00 (offset を先に確定する)', () => {
     const before = Date.now()
     const init = parseContextString('now=now/D,offset=+09:00')
@@ -256,7 +256,7 @@ describe('§5.5 読み込みの評価順', () => {
   })
 })
 
-describe('§5.5 書き出し (formatContextString)', () => {
+describe('コンテキスト文字列の書き出し (formatContextString)', () => {
   test('6 つのキーをすべて出力し、now はコンテキストのオフセットで書く。tz_enabled は常に false', () => {
     const p = newParserContext({ now: Date.parse('2026-11-30T22:27:32.128Z'), offset: '+0900', min: '30d', max: 'now' })
     expect(formatContextString(p)).toBe('now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=,tz_enabled=false,min=30d,max=now')
@@ -300,7 +300,7 @@ describe('§5.5 書き出し (formatContextString)', () => {
   })
 })
 
-describe('§6.3 readContextEnv', () => {
+describe('API 1.3 readContextEnv', () => {
   test('TIMEFORM_CONTEXT を読む', () => {
     expect(readContextEnv({ now: NOW }, { TIMEFORM_CONTEXT: 'offset=+09:00' })).toEqual({ now: NOW, offset: '+09:00', tz: undefined })
   })

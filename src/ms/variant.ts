@@ -1,4 +1,4 @@
-// /ms 版の値の表現: 日時も期間も ms 単位の number (小数も持てる実装。§0、§6)
+// /ms 版の値の表現: 日時も期間も ms 単位の number (小数も持てる実装。仕様「数値型と精度」、API 1)
 
 import { MS_PER_DAY, MS_PER_DAY_BIG } from '../core/calendar.ts'
 import type { Variant } from '../core/api.ts'
@@ -8,7 +8,7 @@ import { Evaluator, type Numeric } from '../core/eval.ts'
 import { runtimeTimeZoneName } from '../core/local.ts'
 import { MAX_EPOCH_MS, MIN_EPOCH_MS, TIMESTAMP_RANGE_MESSAGE } from '../core/range.ts'
 
-// 期間の範囲 (§6): 絶対値が 2^53 − 1 ms まで
+// 期間の範囲 (API 1): 絶対値が 2^53 − 1 ms まで
 const MAX_DURATION_MS = Number.MAX_SAFE_INTEGER
 
 function isEpochMsInRange(v: number): boolean {
@@ -19,7 +19,7 @@ function isDurationMsInRange(v: number): boolean {
   return v >= -MAX_DURATION_MS && v <= MAX_DURATION_MS
 }
 
-// 式から得た 10 進の値は、最も近い number にする (§6)
+// 式から得た 10 進の値は、最も近い number にする (API 1)
 const NUMERIC_MS: Numeric<number> = {
   duration: decToNumber,
   epoch: decToNumber,

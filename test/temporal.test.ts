@@ -1,4 +1,4 @@
-// §7 @kawaz/timeform/temporal (§6 との差分)
+// API 2 @kawaz/timeform/temporal (API 1 との差分)
 import { describe, expect, test } from 'bun:test'
 import * as ms from '../src/ms/index.ts'
 import {
@@ -22,7 +22,7 @@ import {
 } from '../src/temporal/index.ts'
 import { expectError } from './helpers.ts'
 
-// §4.5 の表の多くが使う now (月曜)。helpers.ts の NOW と同じ時点
+// 仕様「解決例」の表の多くが使う now (月曜)。helpers.ts の NOW と同じ時点
 const NOW = Temporal.Instant.from('2026-11-30T15:20:45.5Z')
 
 function ctx(init: ParserContextInit = {}): ParserContext {
@@ -48,14 +48,14 @@ function fields(d: Temporal.Duration): number[] {
   return [d.years, d.months, d.weeks, d.days, d.hours, d.minutes, d.seconds, d.milliseconds, d.microseconds, d.nanoseconds]
 }
 
-describe('§7 値の範囲', () => {
+describe('API 2 値の範囲', () => {
   test('日時は 0001-01-01T00:00:00Z から 275760-09-13T00:00:00Z まで。外れたら out_of_range', () => {
     expect(z(p.parseTimestamp('0001-01-01T00:00:00Z'))).toBe('0001-01-01T00:00:00Z')
     expectError(p.parseTimestampSafe('0001-01-01T00:00:00Z-1ns'), 'out_of_range', 20)
     expectError(p.parseTimestampSafe('0000-12-31T23:59:59.999999999Z'), 'out_of_range', 0)
     expect(z(p.parseTimestamp('275760-09-13T00:00:00Z'))).toBe('275760-09-13T00:00:00Z')
     expectError(p.parseTimestampSafe('275760-09-13T00:00:00Z+1ns'), 'out_of_range', 22)
-    // 表す時点が範囲内なら、年 0 の表記でもよい (§4.2)
+    // 表す時点が範囲内なら、年 0 の表記でもよい (仕様「日時の各欄の値の扱い」)
     expect(z(p.parseTimestamp('0000-12-31T23:00:00-01:00'))).toBe('0001-01-01T00:00:00Z')
   })
 
@@ -64,7 +64,7 @@ describe('§7 値の範囲', () => {
     expect(parseDuration('0s-9007199254740991.999999999s').toString()).toBe('-PT2501999792983H36M31.999999999S')
     expectError(parseDurationSafe('9007199254740992s'), 'out_of_range', 0)
     expectError(parseDurationSafe('0s-9007199254740992s'), 'out_of_range', 0)
-    // 丸めた結果が 2^53 秒になるものも範囲外 (ns への丸めは §4.1 の halfExpand)
+    // 丸めた結果が 2^53 秒になるものも範囲外 (ns への丸めは 仕様「期間の評価」の halfExpand)
     expectError(parseDurationSafe('9007199254740991.9999999995s'), 'out_of_range', 0)
     // /ms 版の範囲 (2^53 − 1 ms) を超える期間も表せる
     expect(ms.parseDurationSafe('9007199254740992ms').ok).toBe(false)
@@ -81,7 +81,7 @@ describe('§7 値の範囲', () => {
   })
 })
 
-describe('§7 日時の小数秒は 9 桁 (ns) まで。それより下は切り捨てる (§4.2)', () => {
+describe('API 2 日時の小数秒は 9 桁 (ns) まで。それより下は切り捨てる (仕様「日時の各欄の値の扱い」)', () => {
   test.each([
     ['2026-01-01T00:00:59.9999999999Z', '2026-01-01T00:00:59.999999999Z'],
     ['2026-01-01T00:00:00.0000000019Z', '2026-01-01T00:00:00.000000001Z'],
@@ -100,7 +100,7 @@ describe('§7 日時の小数秒は 9 桁 (ns) まで。それより下は切り
     expect(p.parseTimestamp('now').equals(NOW)).toBe(true)
   })
 
-  test('期間は ns の整数倍に四捨五入する (0.5 は 0 から遠い方へ。§4.1)', () => {
+  test('期間は ns の整数倍に四捨五入する (0.5 は 0 から遠い方へ。仕様「期間の評価」)', () => {
     expect(parseDuration('0.4ns').nanoseconds).toBe(0)
     expect(parseDuration('0.5ns').nanoseconds).toBe(1)
     expect(parseDuration('1.5ns').nanoseconds).toBe(2)
@@ -109,7 +109,7 @@ describe('§7 日時の小数秒は 9 桁 (ns) まで。それより下は切り
     expect(z(p.parseTimestamp('now-0.5ns'))).toBe('2026-11-30T15:20:45.499999999Z')
   })
 
-  test('続く期間の項はまとめて合計してから 1 回だけ変換する (§4.2)', () => {
+  test('続く期間の項はまとめて合計してから 1 回だけ変換する (仕様「加減算」)', () => {
     expect(z(p.parseTimestamp('now+0.4ns+0.4ns'))).toBe('2026-11-30T15:20:45.500000001Z')
     expect(z(p.parseTimestamp('now+1M+0.4ns+0.4ns'))).toBe('2026-12-30T15:20:45.500000001Z')
     // 暦の単位を挟むと別々に変換する
@@ -117,7 +117,7 @@ describe('§7 日時の小数秒は 9 桁 (ns) まで。それより下は切り
   })
 })
 
-describe('§7 返す Temporal.Duration は hours から nanoseconds に大きい方から分解する', () => {
+describe('API 2 返す Temporal.Duration は hours から nanoseconds に大きい方から分解する', () => {
   test.each([
     ['1h30m', 'PT1H30M', [0, 0, 0, 0, 1, 30, 0, 0, 0, 0]],
     ['1d2h', 'PT26H', [0, 0, 0, 0, 26, 0, 0, 0, 0, 0]],
@@ -141,7 +141,7 @@ describe('§7 返す Temporal.Duration は hours から nanoseconds に大きい
   })
 })
 
-describe('§7 format 系の関数に渡す値', () => {
+describe('API 2 format 系の関数に渡す値', () => {
   test('Temporal.Duration の years・months が 0 でなければ RangeError', () => {
     expect(() => formatDuration(Temporal.Duration.from({ years: 1 }))).toThrow(RangeError)
     expect(() => formatDuration(Temporal.Duration.from({ months: 1 }))).toThrow(RangeError)
@@ -179,19 +179,19 @@ describe('§7 format 系の関数に渡す値', () => {
     expect(formatTimestamp(Temporal.Instant.from('0001-01-01T00:00:00Z'), '-01:00')).toBe('0000-12-31T23:00:00-01:00')
   })
 
-  test('小数秒は ns までの桁から末尾の 0 を削った形 (§5.1)', () => {
+  test('小数秒は ns までの桁から末尾の 0 を削った形 (仕様「日時の出力」)', () => {
     expect(formatTimestamp(Temporal.Instant.from('2026-01-01T00:00:00.123456789Z'), 'Z')).toBe('2026-01-01T00:00:00.123456789Z')
     expect(formatTimestamp(Temporal.Instant.from('2026-01-01T00:00:00.1Z'), '+09:00')).toBe('2026-01-01T09:00:00.1+09:00')
     expect(formatTimestamp(Temporal.Instant.from('1969-12-31T23:59:59.999999999Z'), 'Z')).toBe('1969-12-31T23:59:59.999999999Z')
   })
 
-  test('不正なオプション・オフセットは RangeError (§6.2 と同じ)', () => {
+  test('不正なオプション・オフセットは RangeError (API 1.2 と同じ)', () => {
     expect(() => formatDuration(Temporal.Duration.from({ hours: 1 }), { maxUnits: 0 })).toThrow(RangeError)
     expect(() => formatTimestamp(NOW, '+9')).toThrow(RangeError)
   })
 })
 
-describe('§7 normalize 系の関数', () => {
+describe('API 2 normalize 系の関数', () => {
   test('正規化した文字列は ns の精度を落とさない', () => {
     expect(normalizeDuration('1.000000001s')).toBe('1s1ns')
     expect(normalizeDuration('0s-1h30m1ns')).toBe('0s-1h30m1ns')
@@ -203,7 +203,7 @@ describe('§7 normalize 系の関数', () => {
   })
 })
 
-describe('§7 withNow', () => {
+describe('API 2 withNow', () => {
   test('範囲外の Temporal.Instant は out_of_range (input は toString()、index は 0)', () => {
     const before = Temporal.Instant.from('0000-12-31T23:59:59.999999999Z')
     const r = p.withNowSafe(before)
@@ -230,7 +230,7 @@ describe('§7 withNow', () => {
   })
 })
 
-describe('§7 コンテキスト', () => {
+describe('API 2 コンテキスト', () => {
   test('now・domain・区間の端点は Temporal.Instant', () => {
     const q = ctx({ min: '-1h', max: 'now' })
     expect(q.now).toBeInstanceOf(Temporal.Instant)
@@ -430,7 +430,7 @@ function run(tz: string, body: string): unknown {
   return JSON.parse(proc.stdout.toString())
 }
 
-describe('§7 実行環境のタイムゾーン名は Temporal.Now.timeZoneId() で 1 回だけ読む', () => {
+describe('API 2 実行環境のタイムゾーン名は Temporal.Now.timeZoneId() で 1 回だけ読む', () => {
   test('オフセットを省略したコンテキストの tz と formatContextString の tz', () => {
     expect(run('Asia/Tokyo', `const p = t.newParserContext(); return [p.offset, p.tz]`)).toEqual(['+09:00', 'Asia/Tokyo'])
     expect(run('UTC', `const p = t.newParserContext(); return [p.offset, p.tz]`)).toEqual(['Z', 'UTC'])

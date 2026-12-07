@@ -1,4 +1,4 @@
-// @kawaz/timeform/temporal: 値を Temporal の型で持つ版 (§7)。Temporal はグローバルの Temporal を使う
+// @kawaz/timeform/temporal: 値を Temporal の型で持つ版 (API 2)。Temporal はグローバルの Temporal を使う
 
 import { defineApi } from '../core/api.ts'
 import type { Result } from '../core/error.ts'
@@ -45,7 +45,7 @@ export interface ParserContext {
 
 const api = defineApi(TEMPORAL_VARIANT)
 
-// ---------- パース (§6.1) ----------
+// ---------- パース (API 1.1) ----------
 
 export function newParserContext(init?: ParserContextInit): ParserContext {
   return api.newParserContext(init)
@@ -87,7 +87,7 @@ export function parseTimeRangeFromEndsSafe(since?: string, until?: string, init?
   return api.parseTimeRangeFromEndsSafe(since, until, init)
 }
 
-// ---------- 出力と正規化 (§6.2) ----------
+// ---------- 出力と正規化 (API 1.2) ----------
 
 export function formatTimestamp(ts: Temporal.Instant, offset?: Offset): string {
   return api.formatTimestamp(ts, offset)
@@ -125,7 +125,7 @@ export function normalizeTimeRangeSafe(s: string, init?: ParserContextInit): Res
   return api.normalizeTimeRangeSafe(s, init)
 }
 
-// ---------- コンテキストの文字列 (§6.3) ----------
+// ---------- コンテキストの文字列 (API 1.3) ----------
 
 export function parseContextString(s: string, base?: ParserContextInit): ParserContextInit {
   return api.parseContextString(s, base)

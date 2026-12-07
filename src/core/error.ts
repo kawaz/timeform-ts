@@ -47,7 +47,7 @@ export function safely<T>(f: () => T): Result<T> {
 }
 
 // 式のどこで失敗したかを表す。input は TimeformError に入れる文字列、base は input の中での式の開始位置。
-// asContext が true なら、どの分類の失敗も invalid_context にする (§4.6。コンテキストの式の誤り)
+// asContext が true なら、どの分類の失敗も invalid_context にする (仕様「エラー分類」。コンテキストの式の誤り)
 export type Source = {
   readonly input: string
   readonly base: number

@@ -1,5 +1,5 @@
-// 出力 (§5.1–§5.4)。版をまたいで共有する。値は ms 単位の 10 進 (Dec) で受け取る
-// (小数も持てる実装は最短の 10 進数 (§5.1) にしたもの、整数で持つ実装は精度の整数倍の値そのもの)
+// 出力 (仕様「出力と正規化」)。版をまたいで共有する。値は ms 単位の 10 進 (Dec) で受け取る
+// (小数も持てる実装は最短の 10 進数 (仕様「日時の出力」) にしたもの、整数で持つ実装は精度の整数倍の値そのもの)
 
 import { civilFromDays, MS_PER_DAY_BIG } from './calendar.ts'
 import {
@@ -18,7 +18,7 @@ import {
 } from './decimal.ts'
 import { formatOffsetSeconds } from './parser.ts'
 
-// ---------- 日時 (§5.1) ----------
+// ---------- 日時 (仕様「日時の出力」) ----------
 
 // epoch からの ms の値 v を、オフセット off (秒) の RFC 3339 の形にする。小数秒は v の桁から末尾の 0 を削った形
 export function formatTimestampDec(v: Dec, off: number): string {
@@ -37,7 +37,7 @@ export function formatTimestampDec(v: Dec, off: number): string {
   return `${year}-${p2(c.month)}-${p2(c.day)}T${p2(h)}:${p2(mi)}:${p2(s)}${fracDigits === '' ? '' : `.${fracDigits}`}${formatOffsetSeconds(off)}`
 }
 
-// ---------- 期間 (§5.2) ----------
+// ---------- 期間 (仕様「期間の表示」) ----------
 
 export type Unit = 'w' | 'd' | 'h' | 'm' | 's' | 'ms' | 'us' | 'ns'
 
@@ -195,7 +195,7 @@ export function formatDurationDec(value: Dec, opts: FormatDurationOptions): stri
   return (decSign(rounded) < 0 ? '-' : '') + out
 }
 
-// ---------- 正規化 (§5.4) ----------
+// ---------- 正規化 (仕様「正規化」) ----------
 
 export function normalizeDurationDec(value: Dec): string {
   if (decSign(value) === 0) return '0s'

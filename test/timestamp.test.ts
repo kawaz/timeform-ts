@@ -1,4 +1,4 @@
-// §3 文法、§4.2 日時の評価、§4.5「単体の日時」「演算の直後のオフセット」「角括弧の注記を書く場合」
+// 仕様「字句と文法」「日時の評価」、「解決例」の「単体の日時」「演算の直後のオフセット」「角括弧の注記を書く場合」
 import { describe, expect, test } from 'bun:test'
 import { newParserContext, parseTimestamp, parseTimestampSafe } from '../src/ms/index.ts'
 import { ctx, expectError, NOW, z } from './helpers.ts'
@@ -12,7 +12,7 @@ function check(table: ReadonlyArray<readonly [string, string]>) {
   })
 }
 
-describe('§4.5 単体の日時 (基本の表記と演算)', () => {
+describe('解決例: 単体の日時 (基本の表記と演算)', () => {
   test('-0.5ms は now − 500us (1ms より細かい値も書ける)', () => {
     expect(p.parseTimestamp('-0.5ms')).toBe(NOW - 0.5)
   })
@@ -29,14 +29,14 @@ describe('§4.5 単体の日時 (基本の表記と演算)', () => {
   })
 })
 
-describe('§4.5 単体の日時 (暦の単位・切り捨て・時刻の設定)', () => {
+describe('解決例: 単体の日時 (暦の単位・切り捨て・時刻の設定)', () => {
   test('now+1M12h はエラー (暦の単位と期間の単位を 1 つの項に混ぜない)', () => {
     const r = p.parseTimestampSafe('now+1M12h')
     expectError(r, 'syntax')
     expect(r.error?.message).toContain('+1M+12h')
   })
 
-  test('-1M1D1D1Y1Y1M は −26M と −2D (§4.2)', () => {
+  test('-1M1D1D1Y1Y1M は −26M と −2D (仕様「加減算」)', () => {
     expect(z(parseTimestamp('2026-03-31-1M1D1D1Y1Y1M', { now: NOW, offset: 'Z' }))).toBe('2024-01-29T00:00:00Z')
   })
 
@@ -45,7 +45,7 @@ describe('§4.5 単体の日時 (暦の単位・切り捨て・時刻の設定)'
   })
 })
 
-describe('§3.3 入力の判定と曖昧さの解消', () => {
+describe('入力の判定と曖昧さの解消', () => {
   check([
     ['2026-01-01T10:00+0900', '2026-01-01T01:00:00Z'],
     ['2026-01-01T10:00+0900m', '2026-01-02T01:00:00Z'], // +0900m は 900 分
@@ -90,7 +90,7 @@ describe('§3.3 入力の判定と曖昧さの解消', () => {
   })
 })
 
-describe('§2 字句', () => {
+describe('字句', () => {
   test('空白は日付と時刻の間の 1 つだけ', () => {
     for (const s of [' now', 'now ', '2026-01-01  10:00', 'now - 1h', '2026-01-01 ', '12/3 ', '2026-01-01\t10:00']) {
       expectError(p.parseTimestampSafe(s), 'syntax')
@@ -120,14 +120,14 @@ describe('§2 字句', () => {
     expectError(p.parseTimestampSafe(`now/D[${'\u{1F600}'.repeat(250)}]`), 'syntax')
   })
 
-  test('today などの語は使えない (§4.2)', () => {
+  test('today などの語は使えない (仕様「切り捨て」)', () => {
     const r = p.parseTimestampSafe('today')
     expectError(r, 'syntax')
     expect(r.error?.message).toContain('now/D')
   })
 })
 
-describe('§4.2 日時の各欄の値の扱い', () => {
+describe('日時の各欄の値の扱い', () => {
   check([
     ['2026-01-01T00:00:00-00:00', '2026-01-01T00:00:00Z'],
     ['2026-01-01T00:00:00-0000', '2026-01-01T00:00:00Z'],
@@ -153,12 +153,12 @@ describe('§4.2 日時の各欄の値の扱い', () => {
     expectError(p.parseTimestampSafe(input), 'invalid_datetime', index)
   })
 
-  test('小数秒は最も近い number に変換する (§6: 書かれた秒の外に出ることがある)', () => {
+  test('小数秒は最も近い number に変換する (API 1: 書かれた秒の外に出ることがある)', () => {
     expect(z(p.parseTimestamp('2026-01-01T00:00:59.99999999Z'))).toBe('2026-01-01T00:01:00Z')
     expect(p.parseTimestamp('1970-01-01T00:00:00.0000000019Z')).toBe(0.0000019)
   })
 
-  test('日時の範囲 (§6): 0001-01-01T00:00:00Z から 275760-09-13T00:00:00Z まで', () => {
+  test('日時の範囲 (API 1): 0001-01-01T00:00:00Z から 275760-09-13T00:00:00Z まで', () => {
     expect(p.parseTimestamp('0001-01-01T00:00:00Z')).toBe(-62_135_596_800_000)
     expect(p.parseTimestamp('275760-09-13T00:00:00Z')).toBe(8.64e15)
     expectError(p.parseTimestampSafe('0000-12-31T23:59:59.999Z'), 'out_of_range')
@@ -169,7 +169,7 @@ describe('§4.2 日時の各欄の値の扱い', () => {
     expectError(p.parseTimestampSafe('@8640000000000001ms'), 'out_of_range', 0)
   })
 
-  test('途中の値だけが範囲を出る式もエラーにする (§4.2 で実装が決める扱い)', () => {
+  test('途中の値だけが範囲を出る式もエラーにする (仕様「日時の各欄の値の扱い」で実装が決める扱い)', () => {
     expectError(p.parseTimestampSafe('0001-01-01-1D+1D'), 'out_of_range', 10)
   })
 
@@ -182,13 +182,13 @@ describe('§4.2 日時の各欄の値の扱い', () => {
     expectError(p.parseTimestampSafe('@1700000000'), 'syntax')
   })
 
-  test('期間の項を続けて合計してから 1 回だけ変換する (§4.2)', () => {
+  test('期間の項を続けて合計してから 1 回だけ変換する (仕様「加減算」)', () => {
     expect(p.parseTimestamp('@0s+0.4ns+0.4ns')).toBe(0.0000008)
     expect(p.parseTimestamp('@0s+1M+0.4ns+0.4ns')).toBe(2_678_400_000 + 0.0000008)
   })
 })
 
-describe('§4.2 演算のオフセット', () => {
+describe('演算のオフセットと数値変換', () => {
   test('日付の加減算と切り捨ては、起点に書いたオフセットによらずコンテキストのオフセットで行う', () => {
     const q = ctx({ offset: '+09:00' })
     expect(q.parseTimestamp('2026-11-01T18:00Z/M')).toBe(q.parseTimestamp('2026-11-02T03:00+09:00/M'))
@@ -220,7 +220,7 @@ describe('§4.2 演算のオフセット', () => {
   })
 })
 
-describe('§4.5 演算の直後のオフセット (コンテキストのオフセット +09:00)', () => {
+describe('解決例: 演算の直後のオフセット (コンテキストのオフセット +09:00)', () => {
   const q = ctx({ offset: '+09:00' })
   test('now/s+09:00 と now+9h+09:00 はエラー', () => {
     expectError(q.parseTimestampSafe('now+9h+09:00'), 'syntax')
@@ -237,7 +237,7 @@ describe('§4.5 演算の直後のオフセット (コンテキストのオフ�
   })
 })
 
-describe('§4.5 角括弧の注記を書く場合 (コンテキストのオフセット +00:00、now = 2026-10-25T12:00Z)', () => {
+describe('解決例: 角括弧の注記を書く場合 (コンテキストのオフセット +00:00、now = 2026-10-25T12:00Z)', () => {
   const q = newParserContext({ now: Date.parse('2026-10-25T12:00:00Z'), offset: '+00:00' })
   test.each([
     ['2026-01-01[a b]', '2026-01-01T00:00:00Z'],
@@ -254,7 +254,7 @@ describe('§4.5 角括弧の注記を書く場合 (コンテキストのオフ�
   })
 })
 
-describe('§6 のショートハンド', () => {
+describe('API 1.1 のショートハンド', () => {
   test('parseTimestamp(s, init)', () => {
     expect(z(parseTimestamp('now/D', { now: NOW, offset: 'Z' }))).toBe('2026-11-30T00:00:00Z')
   })

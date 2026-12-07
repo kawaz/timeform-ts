@@ -1,4 +1,4 @@
-// コンテキストの文字列 (§5.5) を要素に分ける (版をまたいで共有する)
+// コンテキストの文字列 (仕様「コンテキスト文字列」) を要素に分ける (版をまたいで共有する)
 
 export const CONTEXT_KEYS = ['now', 'offset', 'tz', 'tz_enabled', 'min', 'max'] as const
 export type ContextKey = (typeof CONTEXT_KEYS)[number]
@@ -30,7 +30,7 @@ export function splitContextString(s: string): Map<ContextKey, ContextEntry> {
   return out
 }
 
-// 定義域の式を書き出すとき、日付と時刻の間の空白を T にする (§5.5)。角括弧の注記の中は書かれたまま残す
+// 定義域の式を書き出すとき、日付と時刻の間の空白を T にする (仕様「書き出し」)。角括弧の注記の中は書かれたまま残す
 export function spaceToT(expr: string): string {
   let out = ''
   let depth = 0

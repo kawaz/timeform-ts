@@ -1,7 +1,7 @@
-// 評価器。構文木 (ast.ts) を日時・期間の値に解決する (§4)。版をまたいで共有する。
+// 評価器。構文木 (ast.ts) を日時・期間の値に解決する (仕様「評価規則」)。版をまたいで共有する。
 // 値の表現 (ms の number、ns の bigint など) と、表現への変換・範囲は Numeric<T> で版ごとに与える。
 // 規則 (演算の順、暦の計算、区間の端点の解決、エラーの分類) はここだけに書く。
-// 1 つの入力に複数のエラーの分類が当てはまる時は、評価の途中で最初に見つけたものを報告する (どれを報告するかは実装が決める。§4.6)。
+// 1 つの入力に複数のエラーの分類が当てはまる時は、評価の途中で最初に見つけたものを報告する (どれを報告するかは実装が決める。仕様「エラー分類」)。
 
 import type { AddOp, Anchor, Clock, Endpoint, Op, Point, Zone } from './ast.ts'
 import { civilFromDays, daysFromCivil, daysInMonth, MS_PER_DAY_BIG, weekdayOfDays } from './calendar.ts'
@@ -11,11 +11,11 @@ import { formatOffsetSeconds } from './parser.ts'
 
 // 版ごとの値の表現 T (日時と期間に同じ型を使う)。式の中の数は ms 単位の 10 進 (Dec) で渡す
 export type Numeric<T> = {
-  // 期間の式の値を実装の期間の型にする (§4.1)
+  // 期間の式の値を実装の期間の型にする (仕様「期間の評価」)
   duration(ms: Dec): T
-  // epoch の項の値 (1970-01-01T00:00:00Z からの経過) を日時にする (§4.2)
+  // epoch の項の値 (1970-01-01T00:00:00Z からの経過) を日時にする (仕様「日時の評価」)
   epoch(ms: Dec): T
-  // オフセット off (秒) での日付 days の 00:00 から timeMs (0 以上) 経過した時点。小数秒の扱いは §4.2 の日時の表記と同じ
+  // オフセット off (秒) での日付 days の 00:00 から timeMs (0 以上) 経過した時点。小数秒の扱いは仕様「日時の各欄の値の扱い」の日時の表記と同じ
   fromLocal(days: bigint, timeMs: Dec, off: number): T
   // オフセット off で見た日付 (epoch day)
   epochDay(v: T, off: number): number
@@ -37,7 +37,7 @@ export type Ctx<T> = { readonly now: T; readonly off: number } // off はオフ�
 export type ResolvedRange<T> = { since: T | null; until: T | null }
 
 // 区間の誤りを報告する場所。parseTimeRange では区間の文字列の中の位置、
-// parseTimeRangeFromEnds と定義域では各端点の文字列 (§6 の TimeformError の input と index)
+// parseTimeRangeFromEnds と定義域では各端点の文字列 (API 1 の TimeformError の input と index)
 export type RangeSites = {
   readonly left: Source
   readonly right: Source
@@ -46,7 +46,7 @@ export type RangeSites = {
   readonly rightStart: readonly [Source, number]
 }
 
-// 起点が時刻だけの表記の端点に日付を補うための情報 (§4.3 の規則 5)
+// 起点が時刻だけの表記の端点に日付を補うための情報 (仕様「区間の端点の解決」の規則 5)
 type TodBase<T> = { readonly value: T; readonly n: bigint }
 
 const MISSING_SIGN_MESSAGE =
@@ -90,7 +90,7 @@ function isBaseEndpoint(e: Endpoint | undefined): e is Endpoint & { kind: 'abs' 
   return e?.kind === 'abs' && e.point.anchor.kind !== 'tod'
 }
 
-// 基準の端点で最後に書かれた時刻が 24 時間以上になって繰り上げた日数 n (§4.3 の規則 5)
+// 基準の端点で最後に書かれた時刻が 24 時間以上になって繰り上げた日数 n (仕様「区間の端点の解決」の規則 5)
 function carryDays(p: Point): bigint {
   const carry = (c: Clock) => (c.h * 3600n + c.m * 60n + c.s) / 86400n
   let n = 0n
@@ -102,7 +102,7 @@ function carryDays(p: Point): bigint {
   return n
 }
 
-// 基準の端点の中で最後にオフセットを使った箇所のオフセット (§4.3 の規則 5)
+// 基準の端点の中で最後にオフセットを使った箇所のオフセット (仕様「区間の端点の解決」の規則 5)
 function lastOffsetUsed(p: Point, off: number): number {
   let used = off
   if (p.anchor.kind === 'date') used = offsetOfUnchecked(p.anchor.zone, off)
@@ -126,7 +126,7 @@ export class Evaluator<T> {
     return v
   }
 
-  // 期間の式の値を実装の期間の型にし、範囲を調べる (§4.1)
+  // 期間の式の値を実装の期間の型にし、範囲を調べる (仕様「期間の評価」)
   toDuration(d: Dec, src: Source, pos: number): T {
     const v = this.num.duration(d)
     if (!this.num.isDurationInRange(v)) fail(src, 'out_of_range', pos, this.num.durationRangeMessage)
@@ -228,7 +228,7 @@ export class Evaluator<T> {
       const op = ops[i]
       if (op === undefined) break
       if (op.kind === 'dur') {
-        // 暦の単位・切り捨て・T を挟まずに続く期間の項は、まとめて正確に合計してから 1 回だけ変換する (§4.2)
+        // 暦の単位・切り捨て・T を挟まずに続く期間の項は、まとめて正確に合計してから 1 回だけ変換する (仕様「加減算」)
         let sum = DEC_ZERO
         let cur: Op | undefined = op
         while (cur !== undefined && cur.kind === 'dur') {
@@ -259,7 +259,7 @@ export class Evaluator<T> {
     return this.evalOps(p.ops, this.evalAnchor(p.anchor, ctx, src, tod), ctx, src)
   }
 
-  // ---------- 区間 (§4.3) ----------
+  // ---------- 区間 (仕様「区間の端点の解決」) ----------
 
   private applyDuration(op: AddOp, side: 1 | -1, base: T, ctx: Ctx<T>, src: Source): T {
     return this.evalOps([{ ...op, sign: side }], base, ctx, src)
@@ -319,7 +319,7 @@ export class Evaluator<T> {
     return { since, until }
   }
 
-  // 定義域との共通部分 (§4.4)
+  // 定義域との共通部分 (仕様「定義域」)
   intersect(r: ResolvedRange<T>, domain: ResolvedRange<T>): ResolvedRange<T> {
     const since = r.since === null ? domain.since : domain.since === null ? r.since : this.num.max(r.since, domain.since)
     const until = r.until === null ? domain.until : domain.until === null ? r.until : this.num.min(r.until, domain.until)

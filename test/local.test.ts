@@ -1,4 +1,4 @@
-// §0 と §6 のローカルのオフセットの扱い、§6.4 hasLocalOffsetChange
+// 仕様「オフセットの扱い」と API 1 のローカルのオフセットの扱い、API 1.4 hasLocalOffsetChange
 // 実行環境のタイムゾーンを変えて確かめるため、TZ を指定した別のプロセスで評価する
 import { describe, expect, test } from 'bun:test'
 import { hasLocalOffsetChange } from '../src/ms/index.ts'
@@ -13,7 +13,7 @@ function runWithTz(tz: string, body: string): unknown {
   return JSON.parse(proc.stdout.toString())
 }
 
-describe('§6.4 hasLocalOffsetChange (実行環境のタイムゾーンごと)', () => {
+describe('API 1.4 hasLocalOffsetChange (実行環境のタイムゾーンごと)', () => {
   test.each([
     ['UTC', 2026, false],
     ['Asia/Tokyo', 2026, false],
@@ -43,7 +43,7 @@ describe('§6.4 hasLocalOffsetChange (実行環境のタイムゾーンごと)',
   })
 })
 
-describe('§6 ローカルのオフセットの読み方', () => {
+describe('API 1 ローカルのオフセットの読み方', () => {
   test('オフセットを省略したコンテキストは、作る時点のローカルのオフセットと実行環境のタイムゾーン名を使う', () => {
     expect(runWithTz('Asia/Tokyo', `const p = t.newParserContext(); return [p.offset, p.tz]`)).toEqual(['+09:00', 'Asia/Tokyo'])
     expect(runWithTz('UTC', `const p = t.newParserContext(); return [p.offset, p.tz]`)).toEqual(['Z', 'UTC'])
@@ -87,7 +87,7 @@ describe('§6 ローカルのオフセットの読み方', () => {
     expect(runWithTz('Asia/Tokyo', `return l.localOffsetSecondsAt(-0.5)`)).toBe(9 * 3600)
   })
 
-  test('オフセットを書かない日時は、固定のローカルのオフセットで読む (夏時間を考慮しない。§0)', () => {
+  test('オフセットを書かない日時は、固定のローカルのオフセットで読む (夏時間を考慮しない。仕様「オフセットの扱い」)', () => {
     // Europe/Berlin で 12 月に作ったコンテキスト (+01:00) では、7 月の日時も +01:00 で読む
     const r = runWithTz(
       'Europe/Berlin',

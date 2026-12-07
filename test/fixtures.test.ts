@@ -79,7 +79,7 @@ function formatOptions(f: Fixture): FormatDurationOptions {
   }
 }
 
-// format 系の関数は不正なオプションに RangeError を throw する (API の §6.2)。fixture の invalid_option に当たる
+// format 系の関数は不正なオプションに RangeError を throw する (API 1.2)。fixture の invalid_option に当たる
 function formatted(run: () => string): Outcome {
   try {
     return { value: run() }

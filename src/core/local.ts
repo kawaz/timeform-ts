@@ -1,4 +1,4 @@
-// 実行環境のローカルのオフセットとタイムゾーン名 (§6 のオフセットの扱い)
+// 実行環境のローカルのオフセットとタイムゾーン名 (API 1 のオフセットの扱い)
 
 import { daysFromCivil, MS_PER_DAY } from './calendar.ts'
 import { MAX_EPOCH_MS } from './range.ts'
@@ -32,7 +32,7 @@ export function runtimeTimeZoneName(): string | undefined {
   return cachedTimeZoneName.value
 }
 
-// 実行環境のローカルのオフセットが、その年 (UTC の 1 月 1 日から 12 月 31 日まで) のうちに変わるか (§6.4)
+// 実行環境のローカルのオフセットが、その年 (UTC の 1 月 1 日から 12 月 31 日まで) のうちに変わるか (API 1.4)
 export function hasLocalOffsetChange(year?: number): boolean {
   const y = year ?? new Date().getUTCFullYear()
   if (!Number.isInteger(y) || y < 1 || y > 275760) {

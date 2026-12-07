@@ -1,4 +1,4 @@
-// @kawaz/timeform/ms: 値を ms 単位の number で持つ版 (§6)
+// @kawaz/timeform/ms: 値を ms 単位の number で持つ版 (API 1)
 
 import { defineApi } from '../core/api.ts'
 import type { Result } from '../core/error.ts'

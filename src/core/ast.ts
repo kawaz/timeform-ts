@@ -1,8 +1,8 @@
-// 文法 (§3) を読んだ結果の構文木。値の計算は版ごとの評価器が行う。
+// 文法 (仕様「字句と文法」) を読んだ結果の構文木。値の計算は版ごとの評価器が行う。
 
 import type { Dec } from './decimal.ts'
 
-// 書かれたオフセット。欄の範囲 (時 00–23、分と秒 00–59) は評価のときに調べる (invalid_datetime。§4.6)
+// 書かれたオフセット。欄の範囲 (時 00–23、分と秒 00–59) は評価のときに調べる (invalid_datetime。仕様「エラー分類」)
 export type OffsetLit = {
   readonly sign: 1 | -1
   readonly h: number
@@ -25,7 +25,7 @@ export type Clock = {
 export type DateAnchor = {
   readonly kind: 'date'
   readonly pos: number
-  readonly year: bigint | undefined // undefined は年を省いた月日 (§4.2)
+  readonly year: bigint | undefined // undefined は年を省いた月日 (仕様「日時の評価」)
   readonly month: bigint
   readonly monthPos: number
   readonly day: bigint
@@ -68,7 +68,7 @@ export type AddOp = DurOp | CalOp
 
 export type Point = { readonly anchor: Anchor; readonly ops: readonly Op[] }
 
-// 区間の端点 (§4.3)
+// 区間の端点 (仕様「区間の端点の解決」)
 export type Endpoint =
   | { readonly kind: 'abs'; readonly start: number; readonly point: Point }
   | { readonly kind: 'dur'; readonly start: number; readonly op: AddOp }

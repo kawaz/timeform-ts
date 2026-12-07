@@ -1,4 +1,4 @@
-// §0 の 10 進のまま正確に計算して最も近い number にする変換 (内部の演算)
+// 仕様「数値型と精度」の 10 進のまま正確に計算して最も近い number にする変換 (内部の演算)
 import { describe, expect, test } from 'bun:test'
 import { decFromDigits, decFromNumber, decRoundToIncrement, decToNumber } from '../src/core/decimal.ts'
 

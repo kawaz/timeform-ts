@@ -1,4 +1,4 @@
-// §5 出力 (§6.2 出力と正規化)
+// 仕様「出力と正規化」(API 1.2 出力と正規化)
 import { describe, expect, test } from 'bun:test'
 import { localOffsetSecondsAt } from '../src/core/local.ts'
 import { formatOffsetSeconds } from '../src/core/parser.ts'
@@ -23,7 +23,7 @@ const M = 60_000
 const S = 1000
 const D = 86_400_000
 
-describe('§5.1 日時', () => {
+describe('日時の出力', () => {
   test('RFC 3339 の形。オフセットが 0 なら Z', () => {
     expect(formatTimestamp(0, 'Z')).toBe('1970-01-01T00:00:00Z')
     expect(formatTimestamp(0, '+00:00')).toBe('1970-01-01T00:00:00Z')
@@ -96,7 +96,7 @@ describe('§5.1 日時', () => {
   })
 })
 
-describe('§5.2 期間', () => {
+describe('期間の表示', () => {
   const f = (d: number, o?: FormatDurationOptions) => formatDuration(d, o)
 
   test('例 (既定の設定)', () => {
@@ -132,7 +132,7 @@ describe('§5.2 期間', () => {
   })
 
   test('例 (小数も持てる実装は、値を最短の 10 進数にしてから丸める)', () => {
-    // §5.2 手順 1 の例: 1.005 を minUnit ms、digits 2、halfExpand で出力すると 1.01ms
+    // 仕様「期間の表示」の出力の手順 1 の例: 1.005 を minUnit ms、digits 2、halfExpand で出力すると 1.01ms
     // (例は maxUnits を書いていない。既定の maxUnits 2 では s を補って 0s1.01ms になる)
     expect(f(1.005, { minUnit: 'ms', maxUnit: 'ms', digits: 2, roundingMode: 'halfExpand' })).toBe('1.01ms')
     expect(f(1.005, { minUnit: 'ms', maxUnits: 1, digits: 2, roundingMode: 'halfExpand' })).toBe('1.01ms')
@@ -231,7 +231,7 @@ describe('§5.2 期間', () => {
   })
 })
 
-describe('§5.3 区間', () => {
+describe('区間の出力', () => {
   test('since..until。無制限の端点は書かない', () => {
     expect(formatTimeRange({ since: 0, until: D }, 'Z')).toBe('1970-01-01T00:00:00Z..1970-01-02T00:00:00Z')
     expect(formatTimeRange({ since: 0, until: null }, 'Z')).toBe('1970-01-01T00:00:00Z..')
@@ -242,7 +242,7 @@ describe('§5.3 区間', () => {
   })
 })
 
-describe('§5.4 正規化', () => {
+describe('正規化', () => {
   test('期間: d・h・m・s・ms・us・ns の 0 でない単位を大きい順に', () => {
     expect(normalizeDuration('90m')).toBe('1h30m')
     expect(normalizeDuration('3600000ms')).toBe('1h')
@@ -262,14 +262,14 @@ describe('§5.4 正規化', () => {
     }
   })
 
-  test('日時: §5.1 の形。相対表記は now で解決し、コンテキストのオフセットで出力する', () => {
+  test('日時: 仕様「日時の出力」の形。相対表記は now で解決し、コンテキストのオフセットで出力する', () => {
     expect(normalizeTimestamp('now/D', { now: NOW, offset: '+09:00' })).toBe('2026-12-01T00:00:00+09:00')
     expect(normalizeTimestamp('2026-01-01T10:00Z', { now: NOW, offset: '-0800' })).toBe('2026-01-01T02:00:00-08:00')
     expectError(normalizeTimestampSafe('x', { now: NOW, offset: 'Z' }), 'syntax')
     expectError(normalizeTimestampSafe('now', { now: NOW, offset: 'x' }), 'invalid_context')
   })
 
-  test('区間: §5.3 の形。定義域があれば共通部分', () => {
+  test('区間: 仕様「区間の出力」の形。定義域があれば共通部分', () => {
     expect(normalizeTimeRange('1h..', { now: NOW, offset: 'Z' })).toBe('2026-11-30T14:20:45.5Z..')
     expect(normalizeTimeRange('1h..', { now: NOW, offset: 'Z', max: 'now' })).toBe('2026-11-30T14:20:45.5Z..2026-11-30T15:20:45.5Z')
     expect(normalizeTimeRange('..', { now: NOW, offset: 'Z' })).toBe('..')

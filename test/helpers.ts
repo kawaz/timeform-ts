@@ -9,7 +9,7 @@ import {
   type TimeRange,
 } from '../src/ms/index.ts'
 
-// §4.5 の表の多くが使う now (月曜)
+// 仕様「解決例」の表の多くが使う now (月曜)
 export const NOW = Date.parse('2026-11-30T15:20:45.500Z')
 
 export function ctx(init: ParserContextInit = {}): ParserContext {
@@ -21,7 +21,7 @@ export function z(v: number | null): string {
   return v === null ? '…' : formatTimestamp(v, 'Z')
 }
 
-// 区間を §4.5 の表の書き方 ([since, until)。無制限は …) にする
+// 区間を仕様「解決例」の表の書き方 ([since, until)。無制限は …) にする
 export function range(r: TimeRange): string {
   return `${r.since === null ? '(' : '['}${z(r.since)}, ${z(r.until)})`
 }

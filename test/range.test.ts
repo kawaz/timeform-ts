@@ -1,4 +1,4 @@
-// §4.3 区間の端点の解決、§4.4 定義域、§4.5「区間」「定義域がある場合」
+// 仕様「区間の端点の解決」「定義域」、「解決例」の「区間」「定義域がある場合」
 import { describe, expect, test } from 'bun:test'
 import { parseTimeRange, parseTimeRangeFromEnds, parseTimeRangeFromEndsSafe, parseTimeRangeSafe } from '../src/ms/index.ts'
 import { ctx, expectError, NOW, range } from './helpers.ts'
@@ -6,7 +6,7 @@ import { ctx, expectError, NOW, range } from './helpers.ts'
 // now = 2026-11-30T15:20:45.5Z (月曜)、オフセット +00:00
 const p = ctx()
 
-describe('§4.5 区間 (基本)', () => {
+describe('解決例: 区間 (基本)', () => {
   test('1h..2h は range_without_anchor (index は .. の位置)', () => {
     expectError(p.parseTimeRangeSafe('1h..2h'), 'range_without_anchor', 2)
   })
@@ -25,7 +25,7 @@ describe('§4.5 区間 (基本)', () => {
   })
 })
 
-describe('§4.5 区間 (切り捨て・時刻の設定・暦の単位)', () => {
+describe('解決例: 区間 (切り捨て・時刻の設定・暦の単位)', () => {
   test('1M5d.. は syntax', () => {
     const r = p.parseTimeRangeSafe('1M5d..')
     expectError(r, 'syntax')
@@ -41,7 +41,7 @@ describe('§4.5 区間 (切り捨て・時刻の設定・暦の単位)', () => {
   })
 })
 
-describe('§4.3 符号なしの項で始まる端点', () => {
+describe('区間の端点の解決: 符号なしの項で始まる端点', () => {
   test.each(['2h-15m..', '1d-15m..', '1M-1D..', '1D+3h..', '0s+5m..', '0D-1h..', '0s-5m+1h..', '1M/M..', '1m/M..', '1DT13:00..', '1D/D+9h..'])(
     '%s は missing_sign',
     (input) => {
@@ -75,7 +75,7 @@ describe('§4.3 符号なしの項で始まる端点', () => {
   })
 })
 
-describe('§4.3 規則 5 (時刻だけの表記の端点)', () => {
+describe('区間の端点の解決: 規則 5 (時刻だけの表記の端点)', () => {
   test('基準の端点の最後の時刻の後ろに日以上の切り捨てがあれば n = 0', () => {
     expect(range(p.parseTimeRange('2026-01-01T25:00/D..25:00'))).toBe('[2026-01-02T00:00:00Z, 2026-01-03T01:00:00Z)')
     expect(range(p.parseTimeRange('2026-01-01T25:00T10:00..25:00'))).toBe('[2026-01-02T10:00:00Z, 2026-01-03T01:00:00Z)')
@@ -130,7 +130,7 @@ describe('§4.3 規則 5 (時刻だけの表記の端点)', () => {
   })
 })
 
-describe('§4.4 定義域', () => {
+describe('定義域', () => {
   test('上端が now でない定義域で、Duration の起点は定義域の境界ではなく now', () => {
     const q = ctx({ min: '-10d', max: '-1d' })
     expect(range(q.domain)).toBe('[2026-11-20T15:20:45.5Z, 2026-11-29T15:20:45.5Z)')
@@ -166,7 +166,7 @@ describe('§4.4 定義域', () => {
   })
 })
 
-describe('§4.5 演算の直後のオフセット・角括弧の注記 (区間の例)', () => {
+describe('解決例: 演算の直後のオフセット・角括弧の注記 (区間の例)', () => {
   test('コンテキストのオフセット +09:00', () => {
     const q = ctx({ offset: '+09:00' })
     expectError(q.parseTimeRangeSafe('2026-01-01T10:00Z..18:00'), 'clock_mismatch', 19)
@@ -181,8 +181,8 @@ describe('§4.5 演算の直後のオフセット・角括弧の注記 (区間�
   })
 })
 
-describe('§6.1 parseTimeRangeFromEnds', () => {
-  test('2 つの文字列を §4.3 の規則で組にする', () => {
+describe('API 1.1 parseTimeRangeFromEnds', () => {
+  test('2 つの文字列を仕様「区間の端点の解決」の規則で組にする', () => {
     expect(range(p.parseTimeRangeFromEnds('2026-01-01T23:30', '27:00'))).toBe('[2026-01-01T23:30:00Z, 2026-01-02T03:00:00Z)')
     expect(range(p.parseTimeRangeFromEnds('1h', '2026-01-02'))).toBe('[2026-01-01T23:00:00Z, 2026-01-02T00:00:00Z)')
     expect(range(p.parseTimeRangeFromEnds(undefined, '1h'))).toBe('(…, 2026-11-30T16:20:45.5Z)')
@@ -213,7 +213,7 @@ describe('§6.1 parseTimeRangeFromEnds', () => {
   })
 })
 
-describe('§3 区間の文法', () => {
+describe('文法定義: 区間の文法', () => {
   test.each(['', 'now', '1h', '...', '..now..', 'now...', '. .', '1h. .'])('%s は syntax', (input) => {
     expectError(p.parseTimeRangeSafe(input), 'syntax')
   })
