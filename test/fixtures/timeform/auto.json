@@ -1,10 +1,10 @@
 [
-  {"input":"2h","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"duration","normalized":"2h"},"note":"区間の外の 2h は期間 (§3.3)"},
-  {"input":"1h30m","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"duration","normalized":"1h30m"},"note":"§3.3"},
-  {"input":"-2h","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timestamp","normalized":"2026-11-30T13:20:45.5Z"},"note":"± で始まる式は日時 (§4.1)"},
-  {"input":"2026-01-01","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timestamp","normalized":"2026-01-01T00:00:00Z"},"note":"§3.3"},
-  {"input":"20260101","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timestamp","normalized":"2026-01-01T00:00:00Z"},"note":"§3.3"},
-  {"input":"12/3-1D","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timestamp","normalized":"2026-12-02T00:00:00Z"},"note":"§3.3"},
-  {"input":"13:00","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timestamp","normalized":"2026-11-30T13:00:00Z"},"note":"§3.3"},
-  {"input":"1h..","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timerange","normalized":"2026-11-30T14:20:45.5Z.."},"note":"§3.3"}
+  {"id":"auto-dur-2h","input":"2h","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"duration","normalized":"2h"},"note":"Outside a range, 2h is a duration"},
+  {"id":"auto-dur-1h30m","input":"1h30m","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"duration","normalized":"1h30m"}},
+  {"id":"auto-ts-minus-2h","input":"-2h","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timestamp","normalized":"2026-11-30T13:20:45.5Z"},"note":"Leading ± is a timestamp expression"},
+  {"id":"auto-ts-date","input":"2026-01-01","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timestamp","normalized":"2026-01-01T00:00:00Z"}},
+  {"id":"auto-ts-date-basic","input":"20260101","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timestamp","normalized":"2026-01-01T00:00:00Z"}},
+  {"id":"auto-ts-month-day-minus-1d","input":"12/3-1D","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timestamp","normalized":"2026-12-02T00:00:00Z"}},
+  {"id":"auto-ts-time-of-day","input":"13:00","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timestamp","normalized":"2026-11-30T13:00:00Z"}},
+  {"id":"auto-range-1h-open","input":"1h..","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timerange","normalized":"2026-11-30T14:20:45.5Z.."}}
 ]

@@ -1,0 +1,6 @@
+[
+  {"id":"tz-apply-berlin-plus-2m-dst","type":"apply","base":"2026-01-31T23:30:00+01:00","input":"+2M","context":"now=2026-10-25T12:00Z,offset=,tz=Europe/Berlin","expect":{"normalized":"2026-03-31T23:30:00+02:00","resolved_zone":"Europe/Berlin"},"note":"Applying +2M in Europe/Berlin crosses DST spring-forward"},
+  {"id":"tz-apply-berlin-plus-1d-dst-end","type":"apply","base":"2026-10-24T13:00:00+02:00","input":"+1D","context":"now=2026-01-01T00:00Z,offset=,tz=Europe/Berlin","expect":{"normalized":"2026-10-25T13:00:00+01:00","resolved_zone":"Europe/Berlin"},"note":"Calendar day shift across DST fall-back keeps wall-clock 13:00"},
+  {"id":"tz-apply-berlin-trunc-d-explicit-offset","type":"apply","base":"2026-03-29T01:30:00+01:00","input":"/D+01:00","context":"now=2026-10-25T12:00Z,offset=,tz=Europe/Berlin","expect":{"normalized":"2026-03-29T00:00:00+01:00","resolved_zone":"+01:00"},"note":"Explicit offset on truncation resolves to fixed offset +01:00 instead of context tz"},
+  {"id":"tz-apply-berlin-elapsed-plus-2h","type":"apply","base":"2026-03-29T01:30:00+01:00","input":"+2h","context":"now=2026-10-25T12:00Z,offset=,tz=Europe/Berlin","expect":{"normalized":"2026-03-29T04:30:00+02:00","resolved_zone":"Europe/Berlin"},"note":"Elapsed duration preserves context time zone Europe/Berlin"}
+]
