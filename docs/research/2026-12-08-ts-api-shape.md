@@ -36,7 +36,8 @@ withNow(p, now)
 
 - 良い面: 使う関数だけが bundle に入る (場面 A・B)。メソッドとショートハンドの 2 組を持たなくてよくなり、公開する名前が減る。date-fns と同じ使い方
 - 悪い面: `p.` の補完で操作を探せない。最後の引数が union になる。`ParserContext` と `ParserContextInit` を実行時に見分ける印が要る (`newParserContext` が作る値にだけ付く印。下記)
-- 見分け方: メソッドを持たない class のインスタンスにして `instanceof` で見分けるのが最も単純。同じパッケージが 2 つ読み込まれると `instanceof` が外れるので、気にするなら `Symbol.for('@kawaz/timeform/context')` の印にする
+- 見分け方: 版ごとに別の印 (/ms と /temporal で違う `Symbol`) を付ける。`instanceof` で見分ける試作では、型を迂回して /temporal のコンテキストを /ms の関数に渡すと見分けを通り、BigInt の混在で TypeError になった。印を版ごとに分ければ、別の版のコンテキストは init として読まれ、now の型の誤りとして TimeformError になる。class を使わない印にすると、見分けのための class (約 250 バイト) も入らなくなる見込み (未確認)
+- 実測 ([findings](../findings/2026-12-08-bundle-size-current-api.md) の「形ごとの比較」): コンテキストを作って繰り返し解釈する場面では、1-a (形 C) が 1-b (形 B) より約 1.5KB 小さい (B はコンテキストを作ると 12 個のメソッドが全部入る)。表示だけの場面は、どちらも約 6.5KB で同じ。速さの差は測定のばらつきに埋もれて区別できなかった
 
 ### 案 1-b: 今のとおりメソッドを持つ class
 
@@ -92,6 +93,7 @@ apply(base: ResolvedTimestamp, expr: string, ctx?): ResolvedTimestamp
 - 起点が値なら値を、組なら組を返す。組を渡した時は、組の `zone` をコンテキストのオフセットにして評価する (仕様の「解決時のオフセットをコンテキストのオフセットにして適用を続ければ」の続け方)。場面 E は `apply(apply(resolveTimestamp(s), '+1M-08:00'), '/D')` のように、組のまま続けられる
 - 起点の型で戻り値の型が決まるので、論点 2 の 2-b (引数の値で形が変わる) とは違い、読み違えにくい
 - 決める点: 組を渡し、かつ ctx に offset もある時は、組の `zone` を優先する (組を渡す目的が、そのオフセットで続けることなので)
+- 演算で始まらない式 (`''`、`1h`、`now+1D`) のエラーの文言は、apply 向けにする (parseTimestamp 向けの「now に…」の案内は apply の文脈に合わない)
 
 ### 案 3-b: 値を返す apply と、組を返す resolveApply を分ける (Rust の形)
 
@@ -104,8 +106,10 @@ apply(base: ResolvedTimestamp, expr: string, ctx?): ResolvedTimestamp
 
 ## 論点 5: 実装の分け方 (公開の形とは独立)
 
-- 最上位の `defineApi(...)` と `new Evaluator(...)` をやめ、公開関数が core の関数を直接呼ぶ形にする (findings の原因の 2 層をなくす)
-- 評価器の class を関数に分けると、単体の日時だけを使う時に区間の解決が bundle から落ちるか。仕様のリポの統括の worker が、3 つの形を試作して大きさと速さを測っている。結果を見てから決める
+- 最上位の `defineApi(...)` と `new Evaluator(...)` をやめ、公開関数が core の関数を直接呼ぶ形にする (findings の原因の 2 層をなくす)。これだけで、表示だけの場面は約 36KB から約 6.5KB になる
+- parser.ts の最上位の単位の表 (`UNIT_TOKENS`) を関数にして PURE を付ける。表示だけの bundle からも約 800 バイト減る
+- 評価器の class を関数に分ける効果は、minify 後で約 300〜500 バイト、gzip 後で約 60〜140 バイトと小さい。どの形でも、解釈を使えば Parser の class 全体が入り、コンテキストを作れば定義域の解決のために区間の解決も入るため。推しは、実装を書き直すついでに関数に分ける (1-a の関数と同じ並びになり、版ごとの値の表現を引数で渡す形がそろう) が、分けなくても大きさはほぼ変わらない
+- 解釈系の約 27KB の内訳 (Parser の class、日本語のエラー文言) は未確認。減らすなら、内訳を測ってから別に考える
 
 ## 決めてほしいこと
 
