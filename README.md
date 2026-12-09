@@ -427,7 +427,7 @@ if (hasLocalOffsetChange()) {
   - A number with more than 15 significant digits
   - Adding several terms that have fractions below 1 ns
   - The part of a datetime below 1 ms (around 2026, the smallest step epoch ms can represent is about 240 ns)
-  - A duration over about 104 days in absolute value that also has a fraction below 1 ms
+  - A duration over about 99 days in absolute value that also has a fraction below 1 ms
 
 ## Bundle size
 
