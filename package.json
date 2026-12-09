@@ -22,7 +22,7 @@
   },
   "types": "./dist/index.d.ts",
   "sideEffects": false,
-  "files": ["dist", "LICENSE"],
+  "files": ["dist", "LICENSE", "README.md", "README-ja.md"],
   "engines": {
     "node": ">=22"
   },
