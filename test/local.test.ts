@@ -1,6 +1,7 @@
 // 仕様「オフセットの扱い」、DESIGN「ローカルオフセットの取得」「ローカルオフセットの変化検知」と formatContextString の tz。
 // 実行環境のタイムゾーンを変えて確かめるため、TZ を指定した別のプロセスで評価する
 import { describe, expect, test } from 'bun:test'
+import * as v from 'valibot'
 import { hasLocalOffsetChange } from '../src/index.ts'
 
 const MODULE = new URL('../src/index.ts', import.meta.url).pathname
@@ -85,7 +86,13 @@ describe('formatContextString の tz (実行環境の記録)', () => {
     expect(runWithTz('Asia/Tokyo', "return t.formatContextString({ now: 0, offset: 'Z' })")).toBe(
       '"now=1970-01-01T00:00:00Z,offset=Z,tz=,tz_enabled=false,min=,max="',
     )
-    // 名前は Intl が返すもの (Asia/Kolkata は ICU の正規の名前 Asia/Calcutta になる)
-    expect(runWithTz('Asia/Kolkata', 'return t.formatContextString({ now: 0 })')).toContain(',tz=Asia/Calcutta,')
+    // 名前は Intl が返すものをそのまま書く。別名のあるタイムゾーンでどの名前が返るかは実行環境の ICU で変わる
+    // (TZ=Asia/Kolkata に、macOS の bun は Asia/Calcutta、Linux の bun は Asia/Kolkata を返す) ので、同じプロセスの Intl の答えと比べる
+    const [written, name] = v.parse(
+      v.tuple([v.string(), v.string()]),
+      JSON.parse(runWithTz('Asia/Kolkata', 'return [t.formatContextString({ now: 0 }), Intl.DateTimeFormat().resolvedOptions().timeZone]')),
+    )
+    expect(['Asia/Kolkata', 'Asia/Calcutta']).toContain(name)
+    expect(written).toBe(`now=1970-01-01T05:30:00+05:30,offset=+05:30,tz=${name},tz_enabled=false,min=,max=`)
   })
 })
