@@ -161,10 +161,10 @@ The reference time `now` for relative expressions, the offset `offset` used wher
 
 ```ts
 type Context = {
-  now?: number | Date | string // number is epoch ms, string is a datetime expression ('-1d', 'now+1Y'). Defaults to the current time
+  now?: string | number | Date // number is epoch ms, string is a datetime expression ('-1d', 'now+1Y'). Defaults to the current time
   offset?: string              // 'Z', '+09:00', '+0900', '-05:30:00', ... Defaults to the local offset
-  min?: number | Date | string // Lower end of the domain. string is an endpoint expression ('30d', 'now/D')
-  max?: number | Date | string // Upper end of the domain
+  min?: string | number | Date // Lower end of the domain. string is an endpoint expression ('30d', 'now/D')
+  max?: string | number | Date // Upper end of the domain
 }
 ```
 

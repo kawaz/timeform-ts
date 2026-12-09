@@ -7,10 +7,10 @@ import { formatOffset, localOffset, parseOffset } from './offset.ts'
 import { evalPoint, parsePointString } from './point.ts'
 
 export type Context = {
-  now?: number | Date | string | undefined // number は epoch ms、string は日時の式。省略時は実際の現在時刻
+  now?: string | number | Date | undefined // number は epoch ms、string は日時の式。省略時は実際の現在時刻
   offset?: string | undefined // 省略時は実行環境のローカルオフセット
-  min?: number | Date | string | undefined // 定義域の下端。number は epoch ms、string は端点の式
-  max?: number | Date | string | undefined // 定義域の上端
+  min?: string | number | Date | undefined // 定義域の下端。number は epoch ms、string は端点の式
+  max?: string | number | Date | undefined // 定義域の上端
 }
 
 // 1 回の処理単位で共有する値。now を ms に、offset を仕様「日時の出力」の形に固定する。min / max は式のまま持つ

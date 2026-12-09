@@ -161,10 +161,10 @@ parseTimeRangeFromEnds('/D', '1h', ctx) // => { since: 1795964400000, until: 179
 
 ```ts
 type Context = {
-  now?: number | Date | string // number は epoch ms、string は日時の式 ('-1d'、'now+1Y')。省略時は現在時刻
+  now?: string | number | Date // number は epoch ms、string は日時の式 ('-1d'、'now+1Y')。省略時は現在時刻
   offset?: string              // 'Z'、'+09:00'、'+0900'、'-05:30:00' など。省略時はローカルオフセット
-  min?: number | Date | string // 定義域の下端。string は端点の式 ('30d'、'now/D')
-  max?: number | Date | string // 定義域の上端
+  min?: string | number | Date // 定義域の下端。string は端点の式 ('30d'、'now/D')
+  max?: string | number | Date // 定義域の上端
 }
 ```
 

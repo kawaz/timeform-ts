@@ -67,10 +67,10 @@
 
 ```ts
 type Context = {
-  now?: number | Date | string | undefined   // number は epoch ms、string は日時の式 ("-1d", "now+1Y")。省略時は実際の現在時刻
+  now?: string | number | Date | undefined   // number は epoch ms、string は日時の式 ("-1d", "now+1Y")。省略時は実際の現在時刻
   offset?: string | undefined                // 省略時は実行環境のローカルオフセット
-  min?: number | Date | string | undefined   // 定義域の下端。number は epoch ms、string は端点の式 ("30d", "now/D")
-  max?: number | Date | string | undefined   // 定義域の上端
+  min?: string | number | Date | undefined   // 定義域の下端。number は epoch ms、string は端点の式 ("30d", "now/D")
+  max?: string | number | Date | undefined   // 定義域の上端
 }
 type ResolvedContext = Omit<Context, 'now' | 'offset'> & { now: number; offset: string }
 

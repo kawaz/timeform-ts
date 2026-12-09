@@ -71,7 +71,7 @@ function timeZoneName(): string {
 // 実行環境の現在のローカルオフセットと同じ場合だけタイムゾーン名を書く
 export function formatContextString(ctx?: Context): string {
   const rc = resolveContext(ctx)
-  const bound = (x: number | Date | string | undefined): string =>
+  const bound = (x: string | number | Date | undefined): string =>
     x === undefined ? '' : typeof x === 'string' ? spaceToT(x) : formatTimestamp(typeof x === 'number' ? x : x.getTime(), rc.offset)
   const tz = offsetArg(rc.offset) === localOffset() ? timeZoneName() : ''
   return `now=${formatTimestamp(rc.now, rc.offset)},offset=${rc.offset},tz=${tz},tz_enabled=false,min=${bound(rc.min)},max=${bound(rc.max)}`
