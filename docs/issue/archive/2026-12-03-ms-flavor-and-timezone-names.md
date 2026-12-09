@@ -1,10 +1,11 @@
 ---
 title: "値の型 (/ms 版) とタイムゾーン名を扱えるかどうかの結び付きを見直す"
 status: resolved
-close_reason: "実装を書き直し、値の型ごとの版 (/ms、/temporal) をやめて number の ms だけの 1 パッケージにした (docs/DESIGN-ja.md)。タイムゾーン名の扱いは 2026-12-09-tz-enabled-context-in-base-version.md に引き継ぐ"
 category: task
 created: 2026-12-03
 origin: "自リポ TODO"
+close_reason: implemented
+close_ref: "docs/DESIGN-ja.md"
 ---
 
 # 値の型 (/ms 版) とタイムゾーン名を扱えるかどうかの結び付きを見直す
@@ -29,3 +30,7 @@ kawaz の指摘 (2026-12-03):「タイムゾーンと JS の ms 版は関係な�
 ## TODO
 
 - [ ] kawaz と方向を決める
+
+## 結果
+
+実装を書き直し、値の型ごとの版 (`/ms`、`/temporal`) をやめて number の ms だけの 1 パッケージにした。タイムゾーン名の扱いは `2026-12-09-tz-enabled-context-in-base-version.md` に引き継ぐ。
