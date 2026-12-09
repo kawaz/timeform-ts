@@ -1,6 +1,6 @@
 # timeform-ts 設計
 
-[timeform 仕様](https://github.com/kawaz/timeform/blob/main/docs/SPEC-ja.md)（基本版）の TypeScript 実装 `@kawaz/timeform` の設計書。文法と意味は仕様に委ね、本書では TypeScript での値表現・公開 API・内部構造・テスト方針を定める。仕様の節は見出し名（例: 仕様「期間の評価」）で参照する。
+[timeform 仕様](https://github.com/kawaz/timeform/blob/main/docs/SPEC-ja.md)（基本版）の TypeScript 実装 `timeform` の設計書。文法と意味は仕様に委ね、本書では TypeScript での値表現・公開 API・内部構造・テスト方針を定める。仕様の節は見出し名（例: 仕様「期間の評価」）で参照する。
 
 ## 目的と対象範囲
 
@@ -60,7 +60,7 @@
 
 ## 公開 API
 
-すべて `@kawaz/timeform` からの named export とする。未使用の操作がバンドルに含まれるのを防ぐため、クラスメソッドは持たない。
+すべて `timeform` からの named export とする。未使用の操作がバンドルに含まれるのを防ぐため、クラスメソッドは持たない。
 
 ### コンテキスト
 
