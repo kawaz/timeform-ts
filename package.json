@@ -2,15 +2,33 @@
   "name": "timeform",
   "version": "0.0.0",
   "description": "timeform: short strings for datetimes, durations and ranges, resolved to a single value",
+  "keywords": ["datetime", "duration", "time-range", "timestamp", "parser"],
+  "homepage": "https://github.com/kawaz/timeform-ts#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kawaz/timeform-ts.git"
+  },
+  "bugs": {
+    "url": "https://github.com/kawaz/timeform-ts/issues"
+  },
   "license": "MIT",
   "author": "Yoshiaki Kawazu (@kawaz)",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
   },
+  "types": "./dist/index.d.ts",
   "sideEffects": false,
-  "files": ["src"],
+  "files": ["dist", "LICENSE"],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepublishOnly": "tsc -p tsconfig.build.json",
     "test": "bun test",
     "check": "tsc --noEmit"
   },

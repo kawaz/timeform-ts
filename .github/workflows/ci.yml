@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# verify-fixtures は仕様のリポ (kawaz/timeform) の取り込みが要るので CI では回さない
+# (fixtures の写し自体は test/fixtures/ に入っていて、テストはそれを使う)。
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: type check
+        run: ./node_modules/.bin/tsc -p tsconfig.json
+      - name: test
+        run: bun test
+
+  # The package packs, with what the build puts in dist/.
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: ./node_modules/.bin/tsc -p tsconfig.build.json
+      - run: bun pm pack --dry-run
