@@ -180,6 +180,7 @@ readContextEnv(base?: Context, env?: Record<string, string | undefined>): Contex
 - `parseContextString` は仕様「コンテキスト文字列」を解釈し、`base`（アプリケーションの既定コンテキスト）をキー単位で上書きした `Context` を返す。`now`・`min`・`max` は式の文字列のまま格納し、値が空のキー（`min=` など）はそのプロパティを `undefined` にする。式とオフセットの形の検査と解決は `resolveContext` が担う（返す `Context` は定義であり、`now=now+1Y` のような前提を式のまま運ぶため。読んだ直後に `resolveContext` に通せば、起動時に誤りが分かる）。未定義のキー（`tz_enabled` を含む）と `=` の無い要素は読み捨てる。
 - `tz`（計算に使った時計）は、仕様「読み込み」の表のとおりに読み、結果を返す `Context` の `offset` に入れる。`Context` に `tz` のプロパティは持たない（この実装は固定のオフセットでしか計算しないので、読んだ時点で `offset` に決まる）。
   - `tz` が固定のオフセット: `offset` があれば値で照合し（`Z` と `+00:00` は一致）、違えば `invalid_context`。`offset` が無ければ `tz` のオフセットを使う。
+  - `+` か `-` で始まる値と `Z` / `z` は固定のオフセットとして読む。オフセットとして正しくなければ（`+25:00` など）、`offset` があっても `invalid_context`。それ以外の値はタイムゾーン名として扱う。
   - `tz` がタイムゾーン名: 名前の規則は使わず `offset` で計算する。`offset` が無ければ `invalid_context`（この実装は名前のオフセットを調べない）。
   - `offset` と `tz` のどちらかが文字列にあれば、`base` の `offset` は引き継がない（仕様「キーと上書きの規則」）。
   - 照合の誤りの `input` はコンテキスト文字列全体、`index` は `tz` の値の位置。

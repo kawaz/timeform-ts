@@ -193,6 +193,16 @@ describe('parseContextString: コンテキスト文字列の分け方', () => {
       expect(parseContextString('offset=+09:00,tz=+09:00,offset=,tz=', base).offset).toBeUndefined()
     })
 
+    // 仕様「読み込み」: + か - で始まる tz の値と Z / z は固定のオフセットとして読み、オフセットとして正しくなければ invalid_context
+    test('+ か - で始まる tz がオフセットとして正しくなければ、offset があっても invalid_context', () => {
+      const s = 'offset=+09:00,tz=+25:00'
+      const e = expectFailed(safe(parseContextString)(s), 'invalid_context', 17)
+      expect(e.input).toBe(s)
+      expect(e.reason).toBe('invalid_context_offset')
+      expectFailed(safe(parseContextString)('tz=+25:00'), 'invalid_context', 3)
+      expectFailed(safe(parseContextString)('offset=Z,tz=-0900x'), 'invalid_context', 12)
+    })
+
     test('tz がタイムゾーン名: 規則は使わず offset で計算する。offset が無ければ invalid_context (この実装は名前のオフセットを調べない)', () => {
       expect(parseContextString('offset=+01:00,tz=Europe/Berlin').offset).toBe('+01:00')
       // 名前のオフセットを調べないので、名前と食い違う offset もそのまま使う

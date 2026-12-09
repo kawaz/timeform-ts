@@ -35,6 +35,8 @@ function offsetFrom(s: string, offset: Entry | undefined, tz: Entry | undefined)
   if (tz === undefined || tz.value === '') return o
   const fixed = parseOffset(tz.value)
   if (fixed === undefined) {
+    // + か - で始まる値は固定のオフセットとして読む。オフセットとして正しくなければ、offset があっても誤り (仕様「読み込み」)
+    if (tz.value.startsWith('+') || tz.value.startsWith('-')) throw new TimeformError('invalid_context', 'invalid_context_offset', s, tz.pos)
     if (o === undefined) throw new TimeformError('invalid_context', 'context_tz_without_offset', s, tz.pos)
     return o
   }
