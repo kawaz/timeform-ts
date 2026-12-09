@@ -1,9 +1,11 @@
 ---
 title: "tz_enabled=true のコンテキストを基本版で読んだ時に、アプリケーションが扱いを選べるようにする"
-status: open
+status: resolved
 category: task
 created: 2026-12-09
 origin: "自リポ TODO"
+close_reason: implemented
+close_ref: "仕様 3b8c32b2 と docs/DESIGN-ja.md"
 ---
 
 # tz_enabled=true のコンテキストを基本版で読んだ時に、アプリケーションが扱いを選べるようにする
@@ -25,3 +27,7 @@ kawaz の指摘 (2026-12-09)。timeform のコンテキスト文字列は言語�
 ## TODO
 
 - [ ] 基本版の実装が終わった後に、形を決めて足す
+
+## 結果
+
+仕様の側で形が決まった。`tz_enabled` のキーは無くなり、`tz` が「計算に使った時計」(固定のオフセットかタイムゾーン名) を表す。基本版は、`tz` が固定のオフセットなら `offset` と照合し、タイムゾーン名なら `offset` で計算する。書き出す時は `tz` に `offset` と同じ固定のオフセットを書くので、読んだ側は「規則を使わずに計算した結果」だと分かる。実装は `parseContextString` と `formatContextString`。
