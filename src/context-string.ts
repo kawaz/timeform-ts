@@ -3,7 +3,7 @@
 import { type Context, resolveContext } from './context.ts'
 import { TimeformError } from './error.ts'
 import { formatTimestamp } from './format-timestamp.ts'
-import { localOffset, offsetArg } from './offset.ts'
+import { parseOffset } from './offset.ts'
 
 type Entry = { readonly value: string; readonly pos: number }
 
@@ -27,18 +27,34 @@ function nonEmpty(e: Entry | undefined): string | undefined {
   return e === undefined || e.value === '' ? undefined : e.value
 }
 
+// 文字列の offset と tz (計算に使った時計) の組から、コンテキストのオフセットを決める (仕様「読み込み」の表)。
+// tz は固定のオフセットとして読めればそのオフセット、読めなければタイムゾーン名として扱う。
+// この版はタイムゾーンの規則を使わず、名前のオフセットも調べないので、名前の時は offset が要る
+function offsetFrom(s: string, offset: Entry | undefined, tz: Entry | undefined): string | undefined {
+  const o = nonEmpty(offset)
+  if (tz === undefined || tz.value === '') return o
+  const fixed = parseOffset(tz.value)
+  if (fixed === undefined) {
+    if (o === undefined) throw new TimeformError('invalid_context', 'context_tz_without_offset', s, tz.pos)
+    return o
+  }
+  if (o === undefined) return tz.value
+  // 書き方が違っても同じオフセットなら一致 (Z と +00:00)。offset の形の誤りは resolveContext が報告する
+  const off = parseOffset(o)
+  if (off !== undefined && off !== fixed) throw new TimeformError('invalid_context', 'context_tz_mismatch', s, tz.pos)
+  return o
+}
+
 // コンテキスト文字列を読み、base をキー単位で上書きした Context を返す。now・min・max は式の文字列のまま。
-// 検査するのは tz_enabled の値だけ (offset と式の検査は resolveContext)。tz は読み捨てる
+// ここで検査するのは offset と tz の組だけで、offset の形と式の検査は resolveContext が担う
 export function parseContextString(s: string, base?: Context): Context {
   const out: Context = { ...base }
   const m = entries(s)
-  const tzEnabled = m.get('tz_enabled')
-  if (tzEnabled !== undefined && tzEnabled.value !== '' && tzEnabled.value !== 'true' && tzEnabled.value !== 'false') {
-    throw new TimeformError('invalid_context', 'invalid_tz_enabled', s, tzEnabled.pos)
-  }
-  // offset・tz・tz_enabled は一体の設定として上書きする (どれかがあれば base の offset を残さない)
-  if (m.has('offset') || m.has('tz') || tzEnabled !== undefined) out.offset = nonEmpty(m.get('offset'))
-  // 値を空にしたキーは「省略した場合」を明示して base を上書きする
+  // offset と tz は 1 組の設定として上書きする (どちらかがあれば base の offset を引き継がない)
+  const offset = m.get('offset')
+  const tz = m.get('tz')
+  if (offset !== undefined || tz !== undefined) out.offset = offsetFrom(s, offset, tz)
+  // 値を空にしたキーは「省略した場合」を明示して base を上書きする (空の値にこの意味があるのはコンテキスト文字列だけ)
   if (m.has('now')) out.now = nonEmpty(m.get('now'))
   if (m.has('min')) out.min = nonEmpty(m.get('min'))
   if (m.has('max')) out.max = nonEmpty(m.get('max'))
@@ -57,24 +73,13 @@ function spaceToT(expr: string): string {
   return out
 }
 
-// 実行環境のタイムゾーン名 (読めなければ空)
-function timeZoneName(): string {
-  try {
-    const name = Intl.DateTimeFormat().resolvedOptions().timeZone
-    return typeof name === 'string' ? name : ''
-  } catch {
-    return ''
-  }
-}
-
-// Context を解決してから 6 キーすべてを書き出す。tz は実行環境の記録で、コンテキストのオフセットが
-// 実行環境の現在のローカルオフセットと同じ場合だけタイムゾーン名を書く
+// Context を解決してから 5 キー (now、offset、tz、min、max) をすべて書き出す。
+// tz は計算に使った時計で、この版は固定のオフセットで計算するので offset と同じ固定のオフセットを書く
 export function formatContextString(ctx?: Context): string {
   const rc = resolveContext(ctx)
   const bound = (x: string | number | Date | undefined): string =>
     x === undefined ? '' : typeof x === 'string' ? spaceToT(x) : formatTimestamp(typeof x === 'number' ? x : x.getTime(), rc.offset)
-  const tz = offsetArg(rc.offset) === localOffset() ? timeZoneName() : ''
-  return `now=${formatTimestamp(rc.now, rc.offset)},offset=${rc.offset},tz=${tz},tz_enabled=false,min=${bound(rc.min)},max=${bound(rc.max)}`
+  return `now=${formatTimestamp(rc.now, rc.offset)},offset=${rc.offset},tz=${rc.offset},min=${bound(rc.min)},max=${bound(rc.max)}`
 }
 
 // 実行環境の process.env の TIMEFORM_CONTEXT (process がない実行環境では undefined)

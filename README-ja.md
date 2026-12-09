@@ -173,7 +173,7 @@ type Context = {
 }
 ```
 
-各プロパティは `undefined` や空文字列を渡しても省略と同じ扱いです。
+各プロパティは `undefined` を渡すと省略と同じ扱いです。空文字列は省略にならず、エラー（`invalid_context`）になります。
 
 ### `now` とオフセットを固定する (`resolveContext`)
 
@@ -216,10 +216,10 @@ import { formatContextString } from 'timeform'
 
 // Asia/Tokyo の環境で実行した場合
 formatContextString({ now: '2026-11-30T15:20:45+09:00', max: 'now' })
-// => 'now=2026-11-30T15:20:45+09:00,offset=+09:00,tz=Asia/Tokyo,tz_enabled=false,min=,max=now'
+// => 'now=2026-11-30T15:20:45+09:00,offset=+09:00,tz=+09:00,min=,max=now'
 ```
 
-`tz` は実行環境の記録用であり、解釈には使いません。
+`tz` は計算に使った時計です。この実装は固定のオフセットで計算するため、`offset` と同じオフセットを書きます。
 
 ライブラリが暗黙に環境変数を読むことはありません。起動時に `readContextEnv` で `TIMEFORM_CONTEXT` を読み込み、既定のコンテキストをキー単位で上書きします。
 
@@ -232,7 +232,7 @@ const range = parseTimeRange(process.argv[2] ?? '1h..', rc)
 ```
 
 ```sh
-TIMEFORM_CONTEXT='now=2026-11-30T15:20:45+09:00,offset=+09:00,tz=,tz_enabled=false,min=,max=now' mycmd '-1D/D..'
+TIMEFORM_CONTEXT='now=2026-11-30T15:20:45+09:00,offset=+09:00,tz=+09:00,min=,max=now' mycmd '-1D/D..'
 ```
 
 一部のキーだけ指定した場合（例: `TIMEFORM_CONTEXT=offset=Z`）、書かなかったキーには既定値が残ります。文字列を直接読む `parseContextString(s, base)` もあります。書式の詳細は仕様の「コンテキスト文字列」を参照してください。

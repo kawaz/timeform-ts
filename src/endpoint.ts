@@ -134,9 +134,9 @@ export function resolvePair(
 
 export type Bound = string | number | Date | undefined
 
-// 定義域の境界を端点にする。文字列は端点の式 (空文字列は省略と同じ)、number と Date はその時点を指す日時の端点
+// 定義域の境界を端点にする。文字列は端点の式 (空文字列は syntax)、number と Date はその時点を指す日時の端点
 function boundEndpoint(x: Bound): Endpoint | undefined {
-  if (x === undefined || x === '') return undefined
+  if (x === undefined) return undefined
   if (typeof x === 'string') return parseEndpointString(x)
   return { kind: 'value', v: typeof x === 'number' ? x : x.getTime() }
 }

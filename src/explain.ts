@@ -57,7 +57,7 @@ function explainReason(e: TimeformError): string {
     case 'lowercase_time_op':
       return 'The time-setting T must be uppercase.'
     case 'empty_timestamp':
-      return 'An empty string cannot be interpreted as a timestamp (write now for the current time).'
+      return 'An empty string cannot be interpreted as a timestamp (write now for the current time, or pass undefined to leave it out).'
     case 'duration_as_timestamp':
       return 'A duration is not a timestamp. To count from now, add a sign (e.g. -5m, +5m).'
     case 'bare_number': {
@@ -168,14 +168,16 @@ function explainReason(e: TimeformError): string {
       return 'The context offset must be one of Z, ±HH:MM, ±HHMM, ±HH:MM:SS or ±HHMMSS (hours 00-23, minutes and seconds 00-59).'
     case 'invalid_context_value':
       return 'A context timestamp value must be a finite epoch ms number or a valid Date from 0001-01-01T00:00:00Z to 275760-09-12T00:00:00Z.'
-    case 'invalid_tz_enabled':
-      return 'tz_enabled in the context string must be true, false or empty.'
+    case 'context_tz_mismatch':
+      return 'tz in the context string is a fixed offset that differs from offset. Write the same offset in both (e.g. offset=+09:00,tz=+09:00), or leave offset empty to use the offset of tz.'
+    case 'context_tz_without_offset':
+      return 'tz in the context string is a time zone name, but offset is not given. This implementation does not look up the offset of a time zone name, so write offset as well (e.g. offset=+09:00,tz=Asia/Tokyo).'
   }
 }
 
 // 原因と対処法の文。コンテキストの式の誤りには、どの値の誤りかを前に付ける
 export function explainError(e: TimeformError): string {
   const text = explainReason(e)
-  if (e.kind !== 'invalid_context' || e.reason === 'invalid_tz_enabled') return text
+  if (e.kind !== 'invalid_context' || e.reason === 'context_tz_mismatch' || e.reason === 'context_tz_without_offset') return text
   return `Invalid context value '${e.input}': ${text}`
 }

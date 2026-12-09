@@ -32,5 +32,6 @@
   {"id":"dur-norm-1-2us","input":"1.2us","type":"duration","expect":{"normalized":"1us200ns"},"note":"Duration normalization example"},
   {"id":"dur-norm-neg-90m","input":"0h-90m","type":"duration","expect":{"normalized":"0s-1h30m"},"note":"Canonical form for negative duration"},
   {"id":"dur-norm-0h-to-0s","input":"0h","type":"duration","expect":{"normalized":"0s"},"note":"Zero normalizes to 0s"},
-  {"id":"dur-norm-1us200-5ns","input":"1us200.5ns","type":"duration","expect":{"normalized":"1us200.5ns","normalized_ns":"1us201ns"},"note":"Fractional nanoseconds in fractional-backed implementations"}
+  {"id":"dur-norm-1us200-5ns","input":"1us200.5ns","type":"duration","expect":{"normalized":"1us200.5ns","normalized_ns":"1us201ns"},"note":"Fractional nanoseconds in fractional-backed implementations"},
+  {"id":"dur-err-empty","input":"","type":"duration","expect":{"error":"syntax"},"note":"Empty string is not a duration expression"}
 ]

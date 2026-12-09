@@ -201,5 +201,6 @@
   {"id":"ts-resolved-zone-time-of-day-plus-1d","input":"13:00+01:00+1D","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+09:00","expect":{"normalized":"2026-12-01T21:00:00+09:00","resolved_zone":"+09:00"},"note":"Calendar op after time_of_day uses context offset"},
   {"id":"ts-resolved-zone-now","input":"now","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+09:00","expect":{"normalized":"2026-12-01T00:20:45.5+09:00","resolved_zone":"+09:00"},"note":"now uses context offset as resolved_zone"},
   {"id":"ts-resolved-zone-minus-2h","input":"-2h","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+09:00","expect":{"normalized":"2026-11-30T22:20:45.5+09:00","resolved_zone":"+09:00"},"note":"Anchorless elapsed duration uses context offset"},
-  {"id":"ts-resolved-zone-epoch","input":"@1700000000s","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+09:00","expect":{"normalized":"2023-11-15T07:13:20+09:00","resolved_zone":"+09:00"},"note":"Epoch uses context offset as resolved_zone"}
+  {"id":"ts-resolved-zone-epoch","input":"@1700000000s","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+09:00","expect":{"normalized":"2023-11-15T07:13:20+09:00","resolved_zone":"+09:00"},"note":"Epoch uses context offset as resolved_zone"},
+  {"id":"ts-err-empty","input":"","type":"timestamp","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"error":"syntax"},"note":"Empty string is not a timestamp expression (omission is expressed by the absence of a value, not by an empty string)"}
 ]

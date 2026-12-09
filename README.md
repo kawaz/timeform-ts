@@ -173,7 +173,7 @@ type Context = {
 }
 ```
 
-Passing `undefined` or an empty string for a property is the same as leaving it out.
+Passing `undefined` for a property is the same as leaving it out. An empty string is not treated as left out but is an error (`invalid_context`).
 
 ### Fixing `now` and the offset (`resolveContext`)
 
@@ -216,10 +216,10 @@ import { formatContextString } from 'timeform'
 
 // When run in an Asia/Tokyo environment
 formatContextString({ now: '2026-11-30T15:20:45+09:00', max: 'now' })
-// => 'now=2026-11-30T15:20:45+09:00,offset=+09:00,tz=Asia/Tokyo,tz_enabled=false,min=,max=now'
+// => 'now=2026-11-30T15:20:45+09:00,offset=+09:00,tz=+09:00,min=,max=now'
 ```
 
-`tz` is only a record of the runtime environment and is not used for parsing.
+`tz` is the clock used for the calculation. This implementation calculates with a fixed offset, so it writes the same offset as `offset`.
 
 The library never reads environment variables on its own. At startup, read `TIMEFORM_CONTEXT` with `readContextEnv`, which overrides the default context key by key.
 
@@ -232,7 +232,7 @@ const range = parseTimeRange(process.argv[2] ?? '1h..', rc)
 ```
 
 ```sh
-TIMEFORM_CONTEXT='now=2026-11-30T15:20:45+09:00,offset=+09:00,tz=,tz_enabled=false,min=,max=now' mycmd '-1D/D..'
+TIMEFORM_CONTEXT='now=2026-11-30T15:20:45+09:00,offset=+09:00,tz=+09:00,min=,max=now' mycmd '-1D/D..'
 ```
 
 If you give only some of the keys (e.g. `TIMEFORM_CONTEXT=offset=Z`), the keys you leave out keep their defaults. There is also `parseContextString(s, base)`, which reads the string directly. See "Context string" in the specification for the details of the format.

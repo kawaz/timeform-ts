@@ -1,6 +1,6 @@
 // DESIGN「テスト」のバンドル検査。1 つの関数だけを import した entry point を bun build --minify でバンドルし、
 // 使わないコード (解釈のコード、日時の式のコード、エラー案内文) が入っていないことと、大きさの上限を確かめる。
-// 上限は実装時の実測値 (minify 後のバイト数。formatDuration 3539、parseDuration 4678、parseTimeRange 16871) + 10%。
+// 上限は実装時の実測値 (minify 後のバイト数。formatDuration 3539、parseDuration 4678、parseTimeRange 16831) + 10%。
 // 上限を引き上げる変更では、理由をコミットメッセージに書く
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -29,7 +29,7 @@ describe.each([
   ['formatDuration', 3893, [...EXPLANATIONS, ...TIMESTAMP_CODE, 'misspelled_unit', 'TimeformError']],
   // parseDuration は期間の式だけを読む
   ['parseDuration', 5146, [...EXPLANATIONS, ...TIMESTAMP_CODE]],
-  ['parseTimeRange', 18559, EXPLANATIONS],
+  ['parseTimeRange', 18515, EXPLANATIONS],
 ] as const)('%s だけを import したバンドル', (name, limit, forbidden) => {
   const code = bundle(name)
 

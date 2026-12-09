@@ -1,7 +1,6 @@
 // 仕様「オフセットの扱い」、DESIGN「ローカルオフセットの取得」「ローカルオフセットの変化検知」と formatContextString の tz。
 // 実行環境のタイムゾーンを変えて確かめるため、TZ を指定した別のプロセスで評価する
 import { describe, expect, test } from 'bun:test'
-import * as v from 'valibot'
 import { hasLocalOffsetChange } from '../src/index.ts'
 
 const MODULE = new URL('../src/index.ts', import.meta.url).pathname
@@ -73,26 +72,12 @@ describe('ローカルオフセットの読み方', () => {
   })
 })
 
-describe('formatContextString の tz (実行環境の記録)', () => {
-  // コンテキストのオフセットが実行環境の現在のローカルオフセットと同じなら、実行環境のタイムゾーン名を書く。
-  // 明示したかどうかは持たない (持つと offset だけ上書きした時に古い値が残る) ので、明示したオフセットが同じでも名前を書く
-  test('コンテキストのオフセットがローカルオフセットと同じならタイムゾーン名、違えば空', () => {
-    expect(runWithTz('Asia/Tokyo', 'return t.formatContextString({ now: 0 })')).toBe(
-      '"now=1970-01-01T09:00:00+09:00,offset=+09:00,tz=Asia/Tokyo,tz_enabled=false,min=,max="',
-    )
-    expect(runWithTz('Asia/Tokyo', "return t.formatContextString({ now: 0, offset: '+09:00' })")).toBe(
-      '"now=1970-01-01T09:00:00+09:00,offset=+09:00,tz=Asia/Tokyo,tz_enabled=false,min=,max="',
-    )
-    expect(runWithTz('Asia/Tokyo', "return t.formatContextString({ now: 0, offset: 'Z' })")).toBe(
-      '"now=1970-01-01T00:00:00Z,offset=Z,tz=,tz_enabled=false,min=,max="',
-    )
-    // 名前は Intl が返すものをそのまま書く。別名のあるタイムゾーンでどの名前が返るかは実行環境の ICU で変わる
-    // (TZ=Asia/Kolkata に、macOS の bun は Asia/Calcutta、Linux の bun は Asia/Kolkata を返す) ので、同じプロセスの Intl の答えと比べる
-    const [written, name] = v.parse(
-      v.tuple([v.string(), v.string()]),
-      JSON.parse(runWithTz('Asia/Kolkata', 'return [t.formatContextString({ now: 0 }), Intl.DateTimeFormat().resolvedOptions().timeZone]')),
-    )
-    expect(['Asia/Kolkata', 'Asia/Calcutta']).toContain(name)
-    expect(written).toBe(`now=1970-01-01T05:30:00+05:30,offset=+05:30,tz=${name},tz_enabled=false,min=,max=`)
+describe('formatContextString の tz (計算に使った時計)', () => {
+  // 仕様「書き出し」: tz には計算に使った時計として offset と同じ固定のオフセットを書く (この版は固定のオフセットで計算する)。
+  // オフセットを省略してローカルのオフセットを使った場合も、実行環境のタイムゾーン名は書かない
+  test('オフセットを省略しても明示しても、tz は offset と同じ固定のオフセット', () => {
+    expect(runWithTz('Asia/Tokyo', 'return t.formatContextString({ now: 0 })')).toBe('"now=1970-01-01T09:00:00+09:00,offset=+09:00,tz=+09:00,min=,max="')
+    expect(runWithTz('Asia/Tokyo', "return t.formatContextString({ now: 0, offset: 'Z' })")).toBe('"now=1970-01-01T00:00:00Z,offset=Z,tz=Z,min=,max="')
+    expect(runWithTz('Asia/Kolkata', 'return t.formatContextString({ now: 0 })')).toBe('"now=1970-01-01T05:30:00+05:30,offset=+05:30,tz=+05:30,min=,max="')
   })
 })
