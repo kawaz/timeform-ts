@@ -104,11 +104,22 @@ const NS_MUL: Readonly<Record<DurUnit, number>> = {
   ns: 1,
 }
 
-// ms: ms の整数の合計、ns: ns の整数の合計、extra: 整数で計算できなかった項の ms の合計 (number の小数)
-export type Sum = { ms: number; ns: number; extra: number }
+// 10 の累乗の ns の倍率を持つ単位の桁数 (s は 10^9 ns)。小数部を数字列のまま ns の整数部と ns 未満に分けられる
+const NS_EXP: Readonly<Record<DurUnit, number>> = { w: -1, d: -1, h: -1, m: -1, s: 9, ms: 6, us: 3, ns: 0 }
+
+// ms: ms の整数の合計、ns: ns の整数の合計、
+// sub: ns でも整数にならない項の ns 未満の端数 (sign × 0.digits ns)。1 つだけなら 10 進の文字列を組んで 1 回だけ number にする。
+// subs: そのような項の数 (2 つ目以降は extra に足す)、extra: 整数で計算できなかった値の ms の合計 (number の小数)
+export type Sum = {
+  ms: number
+  ns: number
+  sub: { readonly sign: 1 | -1; readonly digits: string } | undefined
+  subs: number
+  extra: number
+}
 
 export function newSum(): Sum {
-  return { ms: 0, ns: 0, extra: 0 }
+  return { ms: 0, ns: 0, sub: undefined, subs: 0, extra: 0 }
 }
 
 // 整数 n (ms の整数倍) を ms の合計に足す。合計が 2^53 を超えるなら number の小数の値として extra に足す
@@ -123,6 +134,25 @@ function addNs(sum: Sum, n: number): void {
   const next = sum.ns + n
   if (Number.isSafeInteger(n) && Number.isSafeInteger(next)) sum.ns = next
   else sum.extra += n / 1e6
+}
+
+// ns 未満の端数 sign × 0.digits ns の ms の number (ms の 10 進の文字列にして 1 回だけ変換する)
+function subMs(sign: 1 | -1, digits: string): number {
+  return sign * Number(`0.000000${digits}`)
+}
+
+// ns の整数部 intNs (数字列) と ns 未満の数字列 digits (末尾の 0 は削ったもの) を持つ値を、符号 sign を付けて足す
+function addNsWithSub(sum: Sum, sign: 1 | -1, intNs: string, digits: string): void {
+  addNs(sum, sign * Number(intNs === '' ? '0' : intNs))
+  if (digits === '') return
+  if (sum.subs++ === 0) {
+    sum.sub = { sign, digits }
+    return
+  }
+  // 2 つ目以降は number の小数の値にする (DESIGN「数値の読み取り」の手順 6)
+  if (sum.sub !== undefined) sum.extra += subMs(sum.sub.sign, sum.sub.digits)
+  sum.sub = undefined
+  sum.extra += subMs(sign, digits)
 }
 
 // 小数部 (k 桁の整数 f) と倍率 mul の積 f × mul / 10^k の分子と k。掛ける前に、mul が 10 で割り切れる間
@@ -154,24 +184,47 @@ export function addTerm(sum: Sum, int: string, frac: string, unit: DurUnit, sign
     const [p, kp] = reduced(f, k, msMul)
     if (Number.isSafeInteger(p) && p % 10 ** kp === 0) return addMs(sum, sign * (p / 10 ** kp))
   }
+  const e = NS_EXP[unit]
+  if (e >= 0) {
+    // ns の倍率が 10 の累乗の単位は、小数部の数字列を e 桁で ns の整数部と ns 未満に分ける (有効数字の桁数によらず正確)
+    return addNsWithSub(sum, sign, fd.slice(0, e).padEnd(e, '0'), fd.slice(e))
+  }
   const [q, kq] = reduced(f, k, nsMul)
   if (!Number.isSafeInteger(q)) {
     // 途中の整数が 2^53 を超える項 (有効数字が 15 桁を超える小数部) は number の小数の値にする
     sum.extra += (sign * Number(`0.${fd}`) * nsMul) / 1e6
-  } else if (q % 10 ** kq === 0) {
-    addNs(sum, sign * (q / 10 ** kq))
-  } else {
-    // ns でも整数にならない項 (0.4ns) は、整数どうしの割り算 1 回で ms の number にする
-    sum.extra += (sign * q) / 10 ** (kq + 6)
+    return
   }
+  // q / 10^kq ns を数字列で ns の整数部と ns 未満に分ける
+  const qs = String(q).padStart(kq + 1, '0')
+  addNsWithSub(sum, sign, qs.slice(0, qs.length - kq), qs.slice(qs.length - kq).replace(/0+$/, ''))
 }
 
-// 合計を ms の number にする。整数の部分は割り算 1 回で変換し、整数で計算できなかった項を最後に足す
+// 10^k − d (d は k 桁の 0 でない数字列) の k 桁の数字列。末尾の 0 は削る
+function complement(d: string): string {
+  const j = d.search(/0*$/) - 1 // 最後の 0 でない桁
+  let out = ''
+  for (let i = 0; i < j; i++) out += String(9 - Number(d.charAt(i)))
+  return `${out}${10 - Number(d.charAt(j))}`
+}
+
+// 合計を ms の number にする。ns 未満の端数が 1 つだけなら、ns の整数の合計とその数字列から 10 進の文字列を組んで
+// Number で 1 回だけ変換する。それ以外は整数の部分を割り算 1 回で変換し、整数で計算できなかった値を最後に足す
 export function sumValue(sum: Sum): number {
   const big = sum.ms * 1e6
   const t = big + sum.ns
-  const base = Number.isSafeInteger(big) && Number.isSafeInteger(t) ? t / 1e6 : sum.ms + sum.ns / 1e6
-  return base + sum.extra + 0
+  const exact = Number.isSafeInteger(big) && Number.isSafeInteger(t)
+  const sub = sum.sub
+  if (sub !== undefined && exact) {
+    // t + sign × 0.digits ns。符号が違えば 1 ns 借りて補数にする
+    const same = t === 0 || t > 0 === sub.sign > 0
+    const intNs = String(Math.abs(t) - (same ? 0 : 1)).padStart(7, '0')
+    const digits = same ? sub.digits : complement(sub.digits)
+    const neg = t < 0 || (t === 0 && sub.sign < 0)
+    return Number(`${neg ? '-' : ''}${intNs.slice(0, -6)}.${intNs.slice(-6)}${digits}`) + sum.extra + 0
+  }
+  const base = exact ? t / 1e6 : sum.ms + sum.ns / 1e6
+  return base + sum.extra + (sub === undefined ? 0 : subMs(sub.sign, sub.digits)) + 0
 }
 
 // 位置 i から数 (\d+ ("." \d+)?) を読む。[整数部の終わり, 数の終わり] (小数部がなければ同じ位置)

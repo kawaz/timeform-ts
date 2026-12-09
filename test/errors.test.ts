@@ -181,6 +181,25 @@ describe('message の既定と setErrorExplainer', () => {
     expect(expectError(() => parseDuration('500msec'), 'syntax').message).toBe('syntax error at 3: 500msec')
   })
 
+  // input は先頭 40 文字 (code point) までを入れ、それより長ければ … を付けて切る。
+  // 長さの上限 (256 文字) を超えた入力のエラーで message が際限なく長くならないようにするため。e.input は切らない
+  test('既定の message の input は先頭 40 文字までで、長ければ … を付けて切る', () => {
+    const s40 = `${'1'.repeat(39)}x`
+    expect(expectError(() => parseDuration(s40), 'syntax').message).toBe(`syntax error at 39: ${s40}`)
+    const s41 = `${s40}y`
+    const e41 = expectError(() => parseDuration(s41), 'syntax')
+    expect(e41.message).toBe(`syntax error at 39: ${s40}…`)
+    expect(e41.input).toBe(s41)
+    // 上限を超えた長い入力も message は短いまま
+    const long = `@${'0'.repeat(10000)}ms`
+    const e = expectError(() => parseTimestamp(long, C), 'syntax', 256)
+    expect(e.message).toBe(`syntax error at 256: @${'0'.repeat(39)}…`)
+    expect(e.input).toBe(long)
+    // code point で数える (サロゲートペアを途中で切らない)
+    const emoji = `now/D[${'\u{1F600}'.repeat(40)}`
+    expect(expectError(() => parseTimestamp(emoji, C), 'syntax').message).toEndWith(`now/D[${'\u{1F600}'.repeat(34)}…`)
+  })
+
   test('setErrorExplainer(explainError) を呼ぶと、以降に生成される TimeformError の message が案内文になる', () => {
     const before = expectError(() => parseDuration('500msec'), 'syntax')
     setErrorExplainer(explainError)

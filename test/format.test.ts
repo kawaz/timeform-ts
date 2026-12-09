@@ -293,6 +293,31 @@ describe('正規化', () => {
     for (const v of [Number.NaN, Number.NEGATIVE_INFINITY, 2 ** 53]) expect(() => stringifyDuration(v)).toThrow(RangeError)
   })
 
+  // DESIGN「数値の読み取り」の手順 5: ns でも整数にならない項が 1 つだけの場合は、ns の整数の合計とその項の ns 未満の
+  // 数字列から 10 進の文字列を組んで Number で 1 回だけ変換する。stringifyDuration の出力はこの形 (1us200.5ns など) なので、
+  // 有効数字が 17 桁の任意の double でも解釈し直すと元の値に戻る (2 回丸めると、無作為の値の約 13% が戻らなかった)
+  test('stringifyDuration の出力を parseDuration に通すと元の値に戻る (無作為の double)', () => {
+    let seed = 7
+    const rand = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      return seed / 2147483648
+    }
+    const failed: string[] = []
+    for (let i = 0; i < 50000; i++) {
+      // 1e-25 ms から 2^53 ms 近くまでの絶対値と、両方の符号
+      const v = (rand() < 0.5 ? -1 : 1) * 10 ** (rand() * 41 - 25)
+      if (Math.abs(v) > Number.MAX_SAFE_INTEGER) continue
+      const s = stringifyDuration(v)
+      if (parseDuration(s) !== v) failed.push(`${v} → ${s}`)
+    }
+    expect(failed).toEqual([])
+    for (const v of [Number.MAX_SAFE_INTEGER, -Number.MAX_SAFE_INTEGER, 1e-200, -1e-200, 0.1, 1 / 3, -2 / 3, 1e-7]) {
+      expect(parseDuration(stringifyDuration(v))).toBe(v)
+    }
+    // 絶対値が極端に小さい値は出力が入力の上限 (256 文字) を超え、解釈し直せない (仕様「日時の出力」が認める制限)
+    expect([...stringifyDuration(5e-324)].length).toBeGreaterThan(256)
+  })
+
   test('期間: 正規化した文字列を解釈し直すと同じ値', () => {
     for (const s of ['1500us', '0.4ns0.4ns', '0h-1h30m', '1.2005us', '0.1ms0.2ms', '12345678.9ms', '0s-0.0001ns', '9007199254740991ms']) {
       expect(parseDuration(normalizeDuration(s))).toBe(parseDuration(s))

@@ -83,6 +83,18 @@ export type ErrorReason =
   | 'invalid_context_value' // コンテキストに渡した number・Date が NaN・Infinity・範囲外・不正
   | 'invalid_tz_enabled' // コンテキスト文字列の tz_enabled が true・false・空のどれでもない
 
+// 既定の message に入れる input。先頭 40 文字 (code point) までで、それより長ければ … を付けて切る
+// (入力の長さの上限を超えたエラーで message が際限なく長くならないようにするため。e.input は切らない)
+function head(input: string): string {
+  let out = ''
+  let n = 0
+  for (const ch of input) {
+    if (n++ === 40) return `${out}…`
+    out += ch
+  }
+  return out
+}
+
 // モジュール内に 1 つだけ持つ可変状態 (setErrorExplainer)
 let explainer: ((e: TimeformError) => string) | undefined
 
@@ -93,7 +105,7 @@ export class TimeformError extends Error {
   readonly index: number // input 内の位置 (UTF-16 code unit、0 始まり)
 
   constructor(kind: ErrorKind, reason: ErrorReason, input: string, index: number) {
-    super(`${kind} error at ${index}: ${input}`)
+    super(`${kind} error at ${index}: ${head(input)}`)
     this.name = 'TimeformError'
     this.kind = kind
     this.reason = reason
