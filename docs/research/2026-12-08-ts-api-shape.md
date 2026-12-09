@@ -2,13 +2,13 @@
 
 ## 概要
 
-仕様に「起点を与えた演算の適用」(apply) と「解決時のオフセット」が入り、API の形は各実装が決めることになった。TS では、apply と解決時のオフセットを取り出す口を足すのに合わせて、コンテキストの形と bundle の分かれ方を見直す。この文書は比較の材料と統括 (timeform-ts のセッション) の推しで、決定ではない。決めるのは kawaz。
+仕様に「起点を与えた演算の適用」(apply) と「解決時のオフセット」が入り、API の形は各実装が決めることになった。TS では、apply と解決時のオフセットを取り出す API を足すのに合わせて、コンテキストの形と bundle の分かれ方を見直す。この文書は比較の材料と統括 (timeform-ts のセッション) の推しで、決定ではない。決めるのは kawaz。
 
 ## 前提
 
 - kawaz の意向: TS は bundle の大きさを気にする。date-fns のような、関数ごとに import できる named export が好ましい。apply は独立した関数だけでよい (「tsのバンドラー考えると基本その形で良いと思う」)。union と型ガード、overload を使ってよい。言語の文化として普通か、良し悪しも判断する
 - 今の形は、何を 1 つ import してもほぼ全体 (約 36KB、gzip 約 13KB) が入る ([findings](../findings/2026-12-08-bundle-size-current-api.md))。core を直接呼べば、`formatDuration` 相当は約 3.8KB、`parseDuration` 相当は約 25KB
-- Temporal は、秒まであるオフセット (`+09:18:59`) をタイムゾーンとして受け付けない (bun 1.4.4 と node 26 で `toZonedDateTimeISO('+09:18:59')` がエラーになることを確かめた)。timeform は秒まであるオフセットを扱うので、/temporal でも「値と解決時のオフセットの組」を `Temporal.ZonedDateTime` では表せない
+- Temporal は、秒まであるオフセット (`+09:18:59`) をタイムゾーンとして受け付けない (bun 1.4.4 と node 26 で `toZonedDateTimeISO('+09:18:59')` がエラーになることを確かめた)。timeform は秒まであるオフセットを扱うので、/temporal でも値と解決時のオフセットの pair (`ResolvedTimestamp`) を `Temporal.ZonedDateTime` では表せない
 
 ## 使い方の場面
 
@@ -19,7 +19,7 @@
 | C. CLI の `--since` / `--until` と再現用の書き出し | readContextEnv → コンテキスト → parseTimeRangeFromEnds、formatContextString | 同じコンテキストを何度も使う。now を固定する |
 | D. ログの検索 (定義域つき) | コンテキスト (min / max) → parseTimeRange を何度も | コンテキストを 1 回だけ作る |
 | E. 予定の計算 (月末、翌月 1 日の 09:00 など) | apply を続けて掛ける。オフセットを保つ | 演算で変わったオフセット (`+1M-08:00` の後の -08:00) を次に渡す |
-| F. 入力に書かれたオフセットで表示し直す | 値と解決時のオフセットの組 → formatTimestamp(value, zone) | 組を 1 回の解釈で得る |
+| F. 入力に書かれたオフセットで表示し直す | `ResolvedTimestamp` ({ value, zone }) → formatTimestamp(value, zone) | value と zone を 1 回の解釈で得る |
 | G. テスト | now を固定したコンテキスト、withNow | 書きやすさ |
 
 ## 論点 1: コンテキストの形
@@ -35,8 +35,8 @@ withNow(p, now)
 ```
 
 - 良い面: 使う関数だけが bundle に入る (場面 A・B)。メソッドとショートハンドの 2 組を持たなくてよくなり、公開する名前が減る。date-fns と同じ使い方
-- 悪い面: `p.` の補完で操作を探せない。最後の引数が union になる。`ParserContext` と `ParserContextInit` を実行時に見分ける印が要る (`newParserContext` が作る値にだけ付く印。下記)
-- 見分け方: 版ごとに別の印 (/ms と /temporal で違う `Symbol`) を付ける。`instanceof` で見分ける試作では、型を迂回して /temporal のコンテキストを /ms の関数に渡すと見分けを通り、BigInt の混在で TypeError になった。印を版ごとに分ければ、別の版のコンテキストは init として読まれ、now の型の誤りとして TimeformError になる。class を使わない印にすると、見分けのための class (約 250 バイト) も入らなくなる見込み (未確認)
+- 悪い面: `p.` の補完で操作を探せない。最後の引数が union になる。`ParserContext` と `ParserContextInit` を実行時に見分けるため、`ParserContext` を branded type にする (`newParserContext` が作る値にだけ brand を付ける。下記)
+- 見分け方: brand を版ごとに分ける (/ms と /temporal で違う `Symbol` のプロパティ)。`instanceof` で見分ける試作では、型を迂回して /temporal のコンテキストを /ms の関数に渡すと見分けを通り、BigInt の混在で TypeError になった。brand を版ごとに分ければ、別の版のコンテキストは init として読まれ、now の型の誤りとして TimeformError になる。class を使わない brand にすると、見分けのための class (約 250 バイト) も入らなくなる見込み (未確認)
 - 実測 ([findings](../findings/2026-12-08-bundle-size-current-api.md) の「形ごとの比較」): コンテキストを作って繰り返し解釈する場面では、1-a (形 C) が 1-b (形 B) より約 1.5KB 小さい (B はコンテキストを作ると 12 個のメソッドが全部入る)。表示だけの場面は、どちらも約 6.5KB で同じ。速さの差は測定のばらつきに埋もれて区別できなかった
 
 ### 案 1-b: 今のとおりメソッドを持つ class
@@ -53,9 +53,9 @@ withNow(p, now)
 | 補完での見つけやすさ | import の補完 | `p.` の補完 |
 | TS の慣習 | date-fns、valibot と同じ | class を中心にしたライブラリと同じ |
 
-## 論点 2: 解決時のオフセットを取り出す口
+## 論点 2: 解決時のオフセットを取り出す API
 
-### 案 2-a (推し): 値と解決時のオフセットの組を返す関数を、別の名前で足す
+### 案 2-a (推し): 値と解決時のオフセットの pair を返す関数を、別の名前で足す
 
 ```ts
 type ResolvedTimestamp = { value: EpochMs; zone: Offset }     // /temporal では value が Temporal.Instant
@@ -69,10 +69,10 @@ resolveTimeRangeFromEnds(since?, until?, ctx?): ResolvedTimeRange
 
 - 名前: `resolve` は、仕様の「解決時のオフセット」、fixture の `resolved_zone`、Rust の `resolve_*` と同じ語。値だけを返す `parse*` と並ぶ。`parseTimestampWithOffset` より短く、タイムゾーンあり版でも名前が合う
 - 欄の名前は `zone`。基本版の値はオフセットの文字列 (`"+09:00"`) だが、タイムゾーンあり版ではタイムゾーン名 (`"Europe/Berlin"`) も入る。`offset` にすると、タイムゾーンあり版で中身と名前が合わなくなり、import を替えるだけで版を切り替えられなくなる
-- 区間は、端点ごとに組にする (fixture の `{ since, until }` の形とも対応する)。端点ごとの組は、そのまま apply の起点や formatTimestamp に渡せる
+- 区間は、端点ごとに `ResolvedTimestamp` にする (fixture の `{ since, until }` の形とも対応する)。端点ごとの `ResolvedTimestamp` は、そのまま apply の起点や formatTimestamp に渡せる
 - 悪い面: 関数が 3 つ (Safe 版を入れて 6 つ) 増える。ただし使わなければ bundle に入らない
 
-### 案 2-b: 今の parse 系に、組も返すかを選ぶ引数を足す
+### 案 2-b: 今の parse 系に、pair も返すかを選ぶ引数を足す
 
 - 関数は増えないが、戻り値の型が引数で変わる (overload)。引数の値で戻り値の形が変わる API は、呼び出し側で読み違えやすい
 
@@ -90,12 +90,12 @@ apply(base: ResolvedTimestamp, expr: string, ctx?): ResolvedTimestamp
 // applySafe も同じ overload
 ```
 
-- 起点が値なら値を、組なら組を返す。組を渡した時は、組の `zone` をコンテキストのオフセットにして評価する (仕様の「解決時のオフセットをコンテキストのオフセットにして適用を続ければ」の続け方)。場面 E は `apply(apply(resolveTimestamp(s), '+1M-08:00'), '/D')` のように、組のまま続けられる
+- 起点が値なら値を、`ResolvedTimestamp` なら `ResolvedTimestamp` を返す。`ResolvedTimestamp` を渡した時は、その `zone` をコンテキストのオフセットにして評価する (仕様の「解決時のオフセットをコンテキストのオフセットにして適用を続ければ」の続け方)。場面 E は `apply(apply(resolveTimestamp(s), '+1M-08:00'), '/D')` のように、`ResolvedTimestamp` のまま続けられる
 - 起点の型で戻り値の型が決まるので、論点 2 の 2-b (引数の値で形が変わる) とは違い、読み違えにくい
-- 決める点: 組を渡し、かつ ctx に offset もある時は、組の `zone` を優先する (組を渡す目的が、そのオフセットで続けることなので)
+- 決める点: `ResolvedTimestamp` を渡し、かつ ctx に offset もある時は、`ResolvedTimestamp` の `zone` を優先する (それを渡す目的が、そのオフセットで続けることなので)
 - 演算で始まらない式 (`''`、`1h`、`now+1D`) のエラーの文言は、apply 向けにする (parseTimestamp 向けの「now に…」の案内は apply の文脈に合わない)
 
-### 案 3-b: 値を返す apply と、組を返す resolveApply を分ける (Rust の形)
+### 案 3-b: 値を返す apply と、`ResolvedTimestamp` を返す resolveApply を分ける (Rust の形)
 
 - overload を使わない。名前が 2 つ (Safe 版を入れて 4 つ) になる
 
@@ -114,6 +114,6 @@ apply(base: ResolvedTimestamp, expr: string, ctx?): ResolvedTimestamp
 ## 決めてほしいこと
 
 1. コンテキストの形 (1-a / 1-b)
-2. 解決時のオフセットの口 (2-a / 2-b / 2-c) と、関数名 (`resolve*`) と欄名 (`zone`)
-3. apply の形 (3-a / 3-b)。3-a なら、組と ctx の offset が両方ある時に組を優先すること
+2. 解決時のオフセットを取り出す API (2-a / 2-b / 2-c) と、関数名 (`resolve*`) と欄名 (`zone`)
+3. apply の形 (3-a / 3-b)。3-a なら、`ResolvedTimestamp` の zone と ctx の offset が両方ある時に `ResolvedTimestamp` を優先すること
 4. Safe 版は今のとおり並べるか

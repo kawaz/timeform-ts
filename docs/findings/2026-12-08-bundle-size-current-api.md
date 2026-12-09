@@ -7,7 +7,7 @@
 ## 条件
 
 - bun 1.4.4 (`bun build --minify --format=esm --target=browser`) と esbuild 0.28.2 (`--bundle --minify --format=esm --platform=neutral`)
-- 入口は `export { <名前> } from '<src>/<版>/index.ts'` の 1 行のファイル。大きさは minify 後のバイト数と、`gzip -9` 後のバイト数
+- entry point は `export { <名前> } from '<src>/<版>/index.ts'` の 1 行のファイル。大きさは minify 後のバイト数と、`gzip -9` 後のバイト数
 
 ## 結果 (/ms 版。/temporal 版もほぼ同じ)
 
@@ -22,7 +22,7 @@
 | 全部 (`export *`) | 38,819 | 13,446 | 38,296 | 13,488 |
 
 - package.json に `"sideEffects": false` を足しても、大きさは変わらなかった
-- `api` を経由せず core を直接呼ぶ入口で測ると、`formatDuration` 相当は約 3.8KB (gzip 1.8KB)、`parseDuration` 相当は約 25KB (gzip 9.1KB) になった
+- `api` を経由せず core を直接呼ぶ entry point で測ると、`formatDuration` 相当は約 3.8KB (gzip 1.8KB)、`parseDuration` 相当は約 25KB (gzip 9.1KB) になった
 
 ## 原因 (2 層)
 
@@ -31,7 +31,7 @@
 
 ## 確認方法
 
-仕様のリポの一時ディレクトリにあった `measure2.sh` の手順 (入口のファイルを作り、bun と esbuild で minify して `wc -c` と `gzip -9c | wc -c` を取る)。一時ディレクトリは消えるので、測り直す時は同じ手順で入口のファイルを作る。
+仕様のリポの一時ディレクトリにあった `measure2.sh` の手順 (entry point のファイルを作り、bun と esbuild で minify して `wc -c` と `gzip -9c | wc -c` を取る)。一時ディレクトリは消えるので、測り直す時は同じ手順で entry point のファイルを作る。
 
 ## 形ごとの比較 (試作)
 
@@ -72,7 +72,7 @@ esbuild は約 500 バイト小さいだけで同じ傾向。/temporal もほぼ
 
 ### 試作で出た点
 
-- C で、型を迂回して /temporal のコンテキストを /ms の関数に渡すと、`instanceof` を通ってしまい TypeError (BigInt の混在) になる。印を版ごとに分ければ防げる
-- C の `ParserContext` を class の型にすると、エディタに class の名前が出る。class を使わない印にすれば、U2 の約 250 バイトも消えるかもしれない (未確認)
+- C で、型を迂回して /temporal のコンテキストを /ms の関数に渡すと、`instanceof` を通ってしまい TypeError (BigInt の混在) になる。branded type の brand を版ごとに分ければ防げる
+- C の `ParserContext` を class の型にすると、エディタに class の名前が出る。class を使わない brand にすれば、U2 の約 250 バイトも消えるかもしれない (未確認)
 - B は Context のメソッドと独立した関数が同じ処理を 2 通り持つ
 - apply に `''` や `1h` を渡すと、parseTimestamp 向けの文言 (now に向けた案内) で syntax になり、apply の文脈に合わない
