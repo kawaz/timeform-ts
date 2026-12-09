@@ -186,8 +186,9 @@ readContextEnv(base?: Context, env?: Record<string, string | undefined>): Contex
 
 ```ts
 class TimeformError extends Error {
-  kind: 'syntax' | 'invalid_datetime' | 'out_of_range' | 'missing_sign'
-      | 'range_without_anchor' | 'clock_mismatch' | 'invalid_context'   // 仕様「エラー分類」
+  constructor(kind: ErrorKind, reason: ErrorReason, input: string, index: number)
+  kind: ErrorKind        // 仕様「エラー分類」('syntax' | 'invalid_datetime' | 'out_of_range' | 'missing_sign'
+                         //   | 'range_without_anchor' | 'clock_mismatch' | 'invalid_context')
   reason: ErrorReason    // kind を細分化した理由コード ("misspelled_unit", "week_truncation" などの union)
   input: string          // 失敗した入力文字列
   index: number          // input 内の位置 (UTF-16 code unit、0 始まり)
@@ -203,7 +204,7 @@ safe<A extends readonly unknown[], R>(fn: (...args: A) => R): (...args: A) => Re
 ```
 
 - **案内文の分離**: パーサは `kind`・`reason`・`input`・`index` のみでエラーを生成し、詳細な案内文（「`msec` は使えない。ミリ秒は `500ms` と書く」など）を持たない。案内文は `explainError` が `reason`・`input`・`index` から組み立てることで、未使用時に文言がバンドルへ混入するのを防ぐ。`ErrorReason` は文字列リテラルの union で、型として export する。
-- **既定の `message` と差し替え**: 既定の `message` は `kind` と位置のみの短い英語（例: `syntax error at 3: 500msec`）。`setErrorExplainer(explainError)` を呼ぶと、以降に生成される `TimeformError` の `message` が案内文になる（`e.message` のみを表示するアプリ向け）。`undefined` を渡すと既定に戻る。
+- **既定の `message` と差し替え**: 既定の `message` は `kind` と位置のみの短い英語（例: `syntax error at 3: 500msec`）。`input` は先頭 40 文字までを入れ、それより長ければ `…` を付けて切る（入力の長さの上限を超えたエラーで `message` が際限なく長くならないようにするため。`e.input` は切らない）。`setErrorExplainer(explainError)` を呼ぶと、以降に生成される `TimeformError` の `message` が案内文になる（`e.message` のみを表示するアプリ向け）。`undefined` を渡すと既定に戻る。
   - これはモジュール内に 1 つだけ持つ可変状態であり、同一バンドル内の全呼び出しに効く。ライブラリ側からは呼ばず、個別に `explainError(e)` を使うこと。
   - 英語以外の案内文が要るアプリケーションは、`reason` を見て文を作る関数を自分で書いて渡す。
 - **`safe(fn)`**: `fn` が `TimeformError` を throw した場合に失敗の `Result` を返すラッパーを作る（例: `safe(parseDuration)(s).value ?? 既定値`）。`TimeformError` 以外の例外はそのまま throw する。公開 API 数を抑えるため、関数ごとの Safe 版は設けない。
@@ -247,12 +248,14 @@ flowchart TD
   format_duration["format-duration.ts"]
   local["local.ts"]
   explain["explain.ts"]
+  digits["digits.ts (非公開)"]
 
   normalize --> duration
   normalize --> timestamp
   normalize --> range
   normalize --> format_duration
   normalize --> format_timestamp
+  normalize --> context
 
   context_string --> context
   context_string --> format_timestamp
@@ -261,11 +264,17 @@ flowchart TD
 
   timestamp --> context
   timestamp --> point
+  timestamp --> offset
+  timestamp --> calendar
   range --> context
   range --> endpoint
+  range --> offset
   context --> endpoint
+  context --> point
   context --> offset
+  context --> calendar
   endpoint --> point
+  endpoint --> scan
 
   point --> scan
   point --> calendar
@@ -273,6 +282,10 @@ flowchart TD
   duration --> scan
   format_timestamp --> calendar
   format_timestamp --> offset
+  format_timestamp --> digits
+  format_duration --> digits
+  local --> calendar
+  explain --> scan
 ```
 
 | モジュール | 役割・主な公開関数 |
@@ -281,7 +294,8 @@ flowchart TD
 | `explain.ts` | `explainError` |
 | `scan.ts` | 先頭からの字句読み取り（数字列・単位）、数と単位の合計（非公開） |
 | `offset.ts` | オフセットの文字列と秒の相互変換、ローカルオフセットの読み取り（非公開） |
-| `calendar.ts` | 年・月・日・時・分・秒と epoch ms の相互変換、月の加減算（非公開） |
+| `calendar.ts` | 年・月・日・時・分・秒と epoch ms の相互変換、月の加減算、日時の範囲（非公開） |
+| `digits.ts` | `number` を符号・整数部・小数部の 10 進の数字列にする関数（非公開） |
 | `duration.ts` | `parseDuration` |
 | `point.ts` | 日時の式の構文解析と、`now`（ms）・オフセット（秒）による評価（非公開） |
 | `endpoint.ts` | 区間の端点の構文解析と、2 つの端点を組にした解決（非公開） |
@@ -324,7 +338,8 @@ flowchart TD
 2. **`w`〜`ms` の単位で小数部あり**: 小数部の末尾の 0 を削り（無くなれば 1 と同じ）、整数部は 1 のとおり ms の合計に足す。小数部（$k$ 桁の整数 $f$）は $f \times u / 10^k$ を計算する。掛ける前に、$u$ が 10 で割り切れる間 $u$ を 10 で割って $k$ を 1 減らし、途中の整数を小さく保つ。結果が整数なら ms の合計に足す（`1.15h` の小数部は $15 \times 36000 = 540000$。`Number("1.15") * 3600000` は `4139999.9999999995` になる）。整数にならなければ、ns の倍率で同じ計算をし、ns の合計に足す（`1.0000001h` の小数部は $1 \times 360000$ ns）。
 3. **`us`・`ns` の単位**: ns の倍率で 2 と同じ計算をし、ns の合計に足す。
 4. **最後の変換**: $|\mathrm{ms} \times 10^6 + \mathrm{ns}| \le 2^{53} - 1$ なら $(\mathrm{ms} \times 10^6 + \mathrm{ns}) / 10^6$ と、割り算 1 回で `number` にする（`1ms118us` は `1.118` になる。`1 + 118000 / 1e6` と分けて足すと `1.1179999999999999` になる）。超える場合は $\mathrm{ms} + \mathrm{ns} / 10^6$ とする。
-5. **整数で計算できない場合**: 途中の整数が $2^{53}$ を超える項と、ns でも整数にならない項（`0.4ns`）は、`number` の小数の値として別の変数に足し、最後に加える（「精度の制限」）。
+5. **ns でも整数にならない項が 1 つだけの場合**（`1us200.5ns` など）: ns の整数の合計と、その項の ns 未満の数字列から 10 進の文字列を組み、`Number(文字列)` で 1 回だけ `number` にする。`stringifyDuration` の出力はこの形なので、解釈し直すと元の値に戻る。
+6. **それ以外で整数で計算できない場合**: 途中の整数が $2^{53}$ を超える項と、ns でも整数にならない項が複数ある場合は、`number` の小数の値として別の変数に足し、最後に加える（「精度の制限」）。
 
 合計の範囲は仕様「加減算」のとおり。期間の式では符号付きの項を全部まとめて 1 回だけ変換し、日時の式では、暦単位・切り捨て・時刻設定を挟まずに続く期間の項をまとめて 1 回だけ変換する。
 
@@ -345,7 +360,7 @@ flowchart TD
 `number` を 10 進の数字列にする所は、`String(値)` の結果を符号・整数部・小数部の数字列に分ける関数 1 つにまとめる。`String` は `number` を最短の 10 進表現にするので、仕様「日時の出力」の最短の形になる。絶対値が $10^{-6}$ 未満の値は `"5e-7"` のような指数表記になるので、この関数が小数の形に展開する。
 
 - **日時**: 整数部（`Math.floor`）を `Date` で年・月・日・時・分・秒・ms に分解し、ms は 3 桁に 0 で埋め、その後ろに小数部の数字列を続け、末尾の 0 を削る。オフセットは整数部にだけ足す。負の値の小数部は `値 - Math.floor(値)` を上の関数に通した数字列を使う（「精度の制限」の、1970 年より前の出力）。
-- **期間**: 分解・単位の選択・丸め・丸めた後の選び直しは、仕様「期間の表示」の手順のとおりに行う（`stringifyDuration` は仕様「正規化」の期間の規則）。使う演算は、ms の整数部には `number` の整数の割り算と余り、1 ms 未満には小数部の数字列を 3 桁ずつ `us`・`ns` に分ける操作、`digits` の位置での丸めには数字列の上の繰り上げ。単位が `s` 以上で `digits` が 1 以上の場合の小数部は、余りを 1 桁ずつ割る筆算で求める。筆算と丸めの判定には、ms の整数部の余りだけでなく 1 ms 未満の小数部の数字列も続けて使う（`0.5` ms を `s` の 4 桁で出すと `0.0005s`。ちょうど半分かどうかの判定は、残りの桁が全部 0 かどうかまで見る）。
+- **期間**: 分解・単位の選択・丸め・丸めた後の選び直しは、仕様「期間の表示」の手順のとおりに行う（`stringifyDuration` は仕様「正規化」の期間の規則）。値を「ns の個数の数字列」と「ns 未満の数字列」にし、各単位の ns の大きさで 1 桁ずつ割る筆算で、分解と丸めをどの単位でも同じように行う（`maxUnit` が `ns` で個数が $2^{53}$ を超える場合も桁を落とさない）。丸めの判定には ns 未満の数字列も使う（`0.5` ms を `s` の 4 桁で出すと `0.0005s`。ちょうど半分かどうかの判定は、残りの桁が全部 0 かどうかまで見る）。
 
 ## テスト
 
