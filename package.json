@@ -1,6 +1,6 @@
 {
   "name": "timeform",
-  "version": "0.0.0",
+  "version": "0.0.2",
   "description": "timeform: short strings for datetimes, durations and ranges, resolved to a single value",
   "keywords": ["datetime", "duration", "time-range", "timestamp", "parser"],
   "homepage": "https://github.com/kawaz/timeform-ts#readme",
