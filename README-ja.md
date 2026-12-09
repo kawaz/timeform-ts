@@ -47,7 +47,7 @@ ESM 専用パッケージです。Node.js 22 以上・Bun・ブラウザで動�
 |---|---|---|
 | 日時 | `number` | epoch (`1970-01-01T00:00:00Z`) からの ms（1 ms 未満は小数部） |
 | 期間 | `number` | 符号付きの ms（1 ms 未満は小数部） |
-| 区間 | `{ since: number \| null; until: number \| null }` | 半開区間 $[\mathrm{since}, \mathrm{until})$。`null` はその側が無制限 |
+| 区間 | `{ since: number \| null; until: number \| null }` | 半開区間 `[since, until)`。`null` はその側が無制限 |
 
 日時は `new Date(ms)` でそのまま `Date` に変換できます。区間の無制限側を `null` で表すことで、`JSON.stringify` での往復がそのまま行え、TypeScript の型チェックで判定漏れも防げます。
 
@@ -117,88 +117,12 @@ inRange(parseTimestamp('15:00', ctx)) // => true
 
 ### 区間 (`parseTimeRange` / `parseTimeRangeFromEnds`)
 
-区間は `since..until` で表す半開区間 $[\mathrm{since}, \mathrm{until})$（$\mathrm{since} \le t < \mathrm{until}$）です。片側を省くとその側は無制限（`null`）になります。
+区間は `since..until` で表す半開区間 `[since, until)`（`since <= t < until`）です。片側を省くとその側は無制限（`null`）になります。
 
 端点の基準点は符号の有無で決まります。
 
 - **符号あり**（`-2h`、`+1M/M` など）: 常に `now` から計算する
 - **符号なしの期間**（`1h`、`10d` など）: もう一方の端点からの長さ（相手側が省略された場合は `now` から）
-
-```svg
-<svg viewBox="0 0 680 250" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
-  <rect x="0.5" y="0.5" width="679" height="249" rx="8" fill="#f8fafc" stroke="#e2e8f0" />
-
-  <!-- Header & Legend -->
-  <text x="20" y="25" font-size="12.5" font-weight="600" fill="#0f172a">区間の解釈イメージ（now = 15:20:45）</text>
-  <circle cx="366" cy="21" r="4" fill="#2563eb" />
-  <text x="375" y="25" font-size="11" fill="#475569">since (含む)</text>
-  <circle cx="462" cy="21" r="4" fill="#f8fafc" stroke="#2563eb" stroke-width="2" />
-  <text x="471" y="25" font-size="11" fill="#475569">until (含まない)</text>
-  <text x="572" y="25" font-size="11" fill="#475569">→ null (無制限)</text>
-
-  <!-- Time Axis -->
-  <line x1="155" y1="62" x2="648" y2="62" stroke="#cbd5e1" stroke-width="1.5" />
-  <polygon points="648,58 656,62 648,66" fill="#cbd5e1" />
-  <!-- Axis break between 00:00 and 09:00 -->
-  <line x1="206" y1="57" x2="211" y2="67" stroke="#94a3b8" stroke-width="1.2" />
-  <line x1="211" y1="57" x2="216" y2="67" stroke="#94a3b8" stroke-width="1.2" />
-
-  <!-- Axis Ticks & Labels -->
-  <g font-size="10.5" fill="#64748b" text-anchor="middle">
-    <line x1="155" y1="58" x2="155" y2="66" stroke="#94a3b8" />
-    <text x="155" y="51">00:00</text>
-
-    <line x1="265" y1="58" x2="265" y2="66" stroke="#94a3b8" />
-    <text x="265" y="51">09:00</text>
-
-    <line x1="345" y1="58" x2="345" y2="66" stroke="#94a3b8" />
-    <text x="345" y="51">11:00</text>
-
-    <line x1="435" y1="58" x2="435" y2="66" stroke="#94a3b8" />
-    <text x="435" y="51">13:20</text>
-
-    <line x1="490" y1="58" x2="490" y2="66" stroke="#94a3b8" />
-    <text x="490" y="51">14:20</text>
-
-    <line x1="545" y1="58" x2="545" y2="66" stroke="#d97706" stroke-width="1.5" />
-    <text x="545" y="51" font-weight="600" fill="#b45309">now 15:20</text>
-  </g>
-
-  <!-- Vertical Guide for now -->
-  <line x1="545" y1="66" x2="545" y2="236" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4 3" />
-
-  <!-- Row 1: -2h..-1h -->
-  <text x="20" y="96" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600" fill="#0f172a">-2h..-1h</text>
-  <text x="20" y="111" font-size="10" fill="#64748b">符号あり: now 基準</text>
-  <line x1="435" y1="95" x2="490" y2="95" stroke="#2563eb" stroke-width="4" />
-  <circle cx="435" cy="95" r="4.5" fill="#2563eb" />
-  <circle cx="490" cy="95" r="4.5" fill="#f8fafc" stroke="#2563eb" stroke-width="2.2" />
-
-  <!-- Row 2: 1h.. -->
-  <text x="20" y="138" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600" fill="#0f172a">1h..</text>
-  <text x="20" y="153" font-size="10" fill="#64748b">符号なし + 終端省略</text>
-  <line x1="490" y1="137" x2="642" y2="137" stroke="#2563eb" stroke-width="4" />
-  <polygon points="640,132 650,137 640,142" fill="#2563eb" />
-  <circle cx="490" cy="137" r="4.5" fill="#2563eb" />
-  <text x="562" y="129" font-size="10" fill="#2563eb">until: null</text>
-
-  <!-- Row 3: 09:00..2h -->
-  <text x="20" y="180" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600" fill="#0f172a">09:00..2h</text>
-  <text x="20" y="195" font-size="10" fill="#64748b">相手端点から 2h</text>
-  <line x1="265" y1="179" x2="345" y2="179" stroke="#2563eb" stroke-width="4" />
-  <circle cx="265" cy="179" r="4.5" fill="#2563eb" />
-  <circle cx="345" cy="179" r="4.5" fill="#f8fafc" stroke="#2563eb" stroke-width="2.2" />
-  <text x="305" y="171" font-size="10" fill="#2563eb" text-anchor="middle">+2h</text>
-
-  <!-- Row 4: /D.. -->
-  <text x="20" y="222" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600" fill="#0f172a">/D..</text>
-  <text x="20" y="237" font-size="10" fill="#64748b">今日の 00:00〜無制限</text>
-  <line x1="155" y1="221" x2="642" y2="221" stroke="#2563eb" stroke-width="4" />
-  <polygon points="640,216 650,221 640,226" fill="#2563eb" />
-  <circle cx="155" cy="221" r="4.5" fill="#2563eb" />
-  <text x="562" y="213" font-size="10" fill="#2563eb">until: null</text>
-</svg>
-```
 
 日時の表と同じ `now`・オフセットで解釈した結果です（`+09:00` で整形表示）。
 
@@ -263,64 +187,6 @@ parseTimestamp('-1h', rc) - parseTimestamp('-2h', rc) // => 3600000
 ### 定義域 (`min` / `max`)
 
 アプリケーションが扱える日時範囲を `min` / `max` で指定すると、区間の解釈結果を定義域との共通部分に切り詰めます。過去ログ検索なら `max: 'now'`、30 日保存なら `min: '30d', max: 'now'` のように指定します。
-
-```svg
-<svg viewBox="0 0 680 186" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
-  <rect x="0.5" y="0.5" width="679" height="185" rx="8" fill="#f8fafc" stroke="#e2e8f0" />
-
-  <!-- Title -->
-  <text x="20" y="25" font-size="12.5" font-weight="600" fill="#0f172a">定義域（min: '30d', max: 'now'）との共通部分</text>
-
-  <!-- Domain Highlight Band -->
-  <rect x="185" y="56" width="310" height="114" fill="#dcfce7" opacity="0.5" />
-
-  <!-- Time Axis -->
-  <line x1="160" y1="54" x2="646" y2="54" stroke="#cbd5e1" stroke-width="1.5" />
-  <polygon points="646,50 654,54 646,58" fill="#cbd5e1" />
-
-  <!-- Axis Ticks & Labels -->
-  <g font-size="10.5" fill="#64748b" text-anchor="middle">
-    <line x1="185" y1="50" x2="185" y2="58" stroke="#16a34a" stroke-width="1.5" />
-    <text x="185" y="43" fill="#15803d">10/31 15:20 (min)</text>
-
-    <line x1="380" y1="50" x2="380" y2="58" stroke="#94a3b8" />
-    <text x="380" y="43">14:20 (-1h)</text>
-
-    <line x1="495" y1="50" x2="495" y2="58" stroke="#d97706" stroke-width="1.5" />
-    <text x="495" y="43" font-weight="600" fill="#b45309">15:20 (max/now)</text>
-
-    <line x1="610" y1="50" x2="610" y2="58" stroke="#94a3b8" />
-    <text x="610" y="43">12/01 (+1d)</text>
-  </g>
-
-  <!-- Vertical Guide for max/now -->
-  <line x1="495" y1="58" x2="495" y2="170" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4 3" />
-
-  <!-- Track 1: Domain -->
-  <text x="20" y="81" font-size="11.5" font-weight="600" fill="#15803d">定義域</text>
-  <text x="20" y="95" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#64748b">min..max</text>
-  <line x1="185" y1="82" x2="495" y2="82" stroke="#16a34a" stroke-width="4" />
-  <circle cx="185" cy="82" r="4.5" fill="#16a34a" />
-  <circle cx="495" cy="82" r="4.5" fill="#f8fafc" stroke="#16a34a" stroke-width="2.2" />
-
-  <!-- Track 2: Input Range -->
-  <text x="20" y="119" font-size="11.5" font-weight="600" fill="#0f172a">入力区間</text>
-  <text x="20" y="133" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#64748b">-1h..+1d</text>
-  <line x1="380" y1="120" x2="495" y2="120" stroke="#2563eb" stroke-width="4" />
-  <line x1="495" y1="120" x2="610" y2="120" stroke="#94a3b8" stroke-width="3" stroke-dasharray="5 4" />
-  <circle cx="380" cy="120" r="4.5" fill="#2563eb" />
-  <circle cx="610" cy="120" r="4.5" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" />
-  <text x="552" y="112" font-size="10" fill="#64748b" text-anchor="middle">超過分をカット</text>
-
-  <!-- Track 3: Result -->
-  <text x="20" y="157" font-size="11.5" font-weight="600" fill="#2563eb">解釈結果</text>
-  <text x="20" y="171" font-size="10" fill="#64748b">共通部分</text>
-  <line x1="380" y1="158" x2="495" y2="158" stroke="#2563eb" stroke-width="5" />
-  <circle cx="380" cy="158" r="5" fill="#2563eb" />
-  <circle cx="495" cy="158" r="5" fill="#f8fafc" stroke="#2563eb" stroke-width="2.4" />
-  <text x="507" y="162" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#0f172a">14:20..15:20 (now)</text>
-</svg>
-```
 
 ```ts
 import { formatTimeRange, parseTimeRange } from 'timeform'
@@ -533,7 +399,7 @@ setErrorExplainer(undefined)
 
 ## 精度と範囲
 
-- **値の範囲**: 日時は `0001-01-01T00:00:00Z`〜`275760-09-12T00:00:00Z`、期間は絶対値 `Number.MAX_SAFE_INTEGER`（$2^{53} - 1$）ms（約 28.5 万年）までです。範囲外は `out_of_range` エラーになります。
+- **値の範囲**: 日時は `0001-01-01T00:00:00Z`〜`275760-09-12T00:00:00Z`、期間は絶対値 `Number.MAX_SAFE_INTEGER`（2^53 − 1）ms（約 28.5 万年）までです。範囲外は `out_of_range` エラーになります。
 - **入力長の上限**: 1 式あたり 256 文字（Unicode code point）までです。
 - **浮動小数点の精度**: 値は倍精度浮動小数点数（`number`）の ms です。`1.15h`・`0.1ms0.2ms`・`9us` のような日常的な入力は 10 進表記どおりの値になりますが、次の条件では最下位桁に丸め誤差が生じることがあります。
   - 有効数字が 15 桁を超える数を指定した場合
@@ -569,50 +435,6 @@ if (hasLocalOffsetChange()) {
 | すべての関数 | 約 35 KB | 約 12 KB |
 
 ## API 一覧
-
-```mermaid
-flowchart LR
-  subgraph Input["入力"]
-    Expr["式 (文字列)"]
-    Ctx["Context (resolveContext / readContextEnv)"]
-  end
-
-  subgraph Parse["解釈・正規化"]
-    P["parse*"]
-    R["resolve*"]
-    N["normalize*"]
-  end
-
-  subgraph Value["値"]
-    Val["number / TimeRange"]
-    RVal["値 + offset"]
-  end
-
-  subgraph Output["出力"]
-    Fmt["formatTimestamp / formatTimeRange"]
-    Disp["formatDuration (表示用)"]
-    Str["stringifyDuration (再解釈可)"]
-    Norm["一意な正規形の文字列"]
-  end
-
-  Expr --> P
-  Expr --> R
-  Expr --> N
-  Ctx -.-> P
-  Ctx -.-> R
-  Ctx -.-> N
-
-  P --> Val
-  R --> RVal
-  N --> Norm
-
-  Val -->|"apply"| Val
-  RVal -->|"resolveApply"| RVal
-
-  Val --> Fmt
-  Val --> Disp
-  Val --> Str
-```
 
 | 関数 | 用途 |
 |---|---|
