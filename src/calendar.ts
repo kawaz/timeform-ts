@@ -28,11 +28,11 @@ export function fromLocal(y: number, mo: number, d: number, h: number, mi: numbe
   return date.getTime() - off * 1000
 }
 
-// 年 y・月 mo (0 始まり) の日数
+// 年 y・月 mo (0 始まり) の日数。
+// 翌月の 0 日を Date に作らせる方法は、日時の範囲の最後の月 (275760 年 9 月) で翌月が Date の範囲を外れて NaN になるので、暦の規則から直接求める
 export function daysInMonth(y: number, mo: number): number {
-  const date = new Date(0)
-  date.setUTCFullYear(y, mo + 1, 0)
-  return date.getUTCDate()
+  if (mo !== 1) return mo === 3 || mo === 5 || mo === 8 || mo === 10 ? 30 : 31
+  return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28
 }
 
 // epoch ms の整数 t をオフセット off で見た日付から、月を months か月動かした日付 (日が移動先の月の日数を超えれば末日) までの日数。
