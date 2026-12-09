@@ -7,24 +7,26 @@ A TypeScript / JavaScript library that turns short strings such as `--since 2h` 
 ```ts
 import { formatDuration, formatTimestamp, parseDuration, parseTimeRange, parseTimestamp } from 'timeform'
 
-// Duration (a number of ms)
+// Duration (ms)
 parseDuration('1h30m') // => 5400000
 parseDuration('500ms') // => 500
 
-// Datetime (a number of epoch ms). Relative expressions are computed from now
-const ctx = { now: '2026-11-30T15:20:45+09:00', offset: '+09:00' }
-parseTimestamp('-2h', ctx) // => 1796012445000
-formatTimestamp(parseTimestamp('-1D/D', ctx), '+09:00') // => '2026-11-29T00:00:00+09:00'
+// Datetime (epoch ms) — when the current time is 2026-11-30T15:20:45+09:00 and the local offset is +09:00
+parseTimestamp('-2h') // => 1796012445000 (2 hours ago: 2026-11-30T13:20:45+09:00)
+formatTimestamp(parseTimestamp('-1D/D')) // => '2026-11-29T00:00:00+09:00' (yesterday at 00:00)
 
 // Range ({ since, until }). null means that side is unbounded
-parseTimeRange('/D..', ctx) // => { since: 1795964400000, until: null }
+parseTimeRange('/D..') // => { since: 1795964400000, until: null } (from today at 00:00: 2026-11-30T00:00:00+09:00)
 
 // Format a duration for display (by default, the top 2 units, truncated)
 formatDuration(5400000) // => '1h30m'
 formatDuration(parseDuration('1d2h30m')) // => '1d2h'
+
+// The reference time and the offset can also be fixed
+parseTimestamp('-2h', { now: '2026-11-30T15:20:45+09:00', offset: '+09:00' }) // => 1796012445000 (2026-11-30T13:20:45+09:00)
 ```
 
-Without `ctx`, the current time and the local offset are used (the example above passes them explicitly so the results do not depend on when it runs).
+By default, input is read relative to the current time and the local offset. To fix them, for example in tests or when reading a set of CLI arguments together, you can pass a [context](#context).
 
 - **Plain values only**: Return values are only `number`s and plain objects. There are no custom classes, and they work directly with `Date.now()` and `new Date(ms)`.
 - **Tree-shakable**: Everything is a named export of side-effect-free functions, and only the functions you use end up in your bundle.
@@ -49,22 +51,22 @@ An ESM-only package. It runs on Node.js 22 or later, Bun and browsers.
 | Duration | `number` | Signed ms (less than 1 ms is a fraction) |
 | Range | `{ since: number \| null; until: number \| null }` | The half-open interval `[since, until)`. `null` means that side is unbounded |
 
-A datetime converts to a `Date` directly with `new Date(ms)`. Representing the unbounded side of a range with `null` lets it round-trip through `JSON.stringify` as it is, and TypeScript's type checking keeps you from forgetting to handle it.
+A datetime converts to a `Date` directly with `new Date(ms)`. The unbounded side of a range is `null`, so a range serializes with `JSON.stringify` as it is, and the type keeps you from forgetting a bound check.
 
 ```ts
 import { parseTimeRange, parseTimestamp } from 'timeform'
 
 new Date(parseTimestamp('2026-01-01T10:00+09:00')).toISOString() // => '2026-01-01T01:00:00.000Z'
 
-const ctx = { now: '2026-11-30T15:20:45+09:00', offset: '+09:00' }
-const { since, until } = parseTimeRange('1h..', ctx)
-// since => 1796016045000, until => null
+// When the current time is 2026-11-30T15:20:45+09:00 and the local offset is +09:00
+const { since, until } = parseTimeRange('1h..')
+// since => 1796016045000 (1 hour ago: 2026-11-30T14:20:45+09:00), until => null
 
 const inRange = (t: number) => (since === null || t >= since) && (until === null || t < until)
-inRange(parseTimestamp('15:00', ctx)) // => true
+inRange(parseTimestamp('15:00')) // => true
 ```
 
-When both ends are non-`null` and `since >= until`, the result is not an error but an empty range (e.g. `+1h..-1h`).
+When `since` and `until` are both numbers and `since >= until`, the result is not an error but an empty range (e.g. `+1h..-1h`).
 
 ## Writing expressions
 
@@ -113,7 +115,7 @@ Results with `now = 2026-11-30T15:20:45+09:00` (a Monday) and offset `+09:00` (t
 | `20260101` | `2026-01-01T00:00:00+09:00` | A date without separators |
 | `@1700000000s` | `2023-11-15T07:13:20+09:00` | Epoch seconds |
 
-The uppercase calendar units `Y` (year), `M` (month) and `D` (calendar day) are for calendar arithmetic and truncation; the lowercase duration units (`w`, `d`, `h`, ...) are for adding fixed lengths. Truncation is `/s`, `/m`, `/h`, `/D`, `/M`, `/Y` and `/mon` to `/sun`; to overwrite the time of day, write a time after `T`.
+The uppercase calendar units `Y` (year), `M` (month) and `D` (calendar day) are for calendar arithmetic and truncation; the lowercase duration units (`w`, `d`, `h` and so on) are for adding fixed lengths. Truncation uses `/s`, `/m`, `/h`, `/D`, `/M`, `/Y` and `/mon` to `/sun`; to overwrite the time of day, write a time after `T`.
 
 ### Ranges (`parseTimeRange` / `parseTimeRangeFromEnds`)
 
@@ -121,8 +123,8 @@ A range is the half-open interval `[since, until)` (`since <= t < until`) writte
 
 The reference point of an endpoint depends on whether it has a sign.
 
-- **With a sign** (`-2h`, `+1M/M`, ...): always computed from `now`
-- **Unsigned duration** (`1h`, `10d`, ...): a length from the other endpoint (from `now` if the other side is left out)
+- **With a sign**: always computed from `now` (e.g. `-2h`, `+1M/M`)
+- **Unsigned duration**: computed as a length from the other endpoint. If the other side is left out, computed from `now` (e.g. `1h`, `10d`)
 
 Results with the same `now` and offset as the datetime table (shown formatted in `+09:00`).
 
@@ -148,12 +150,15 @@ When the endpoints come in separate arguments, use `parseTimeRangeFromEnds`. Pas
 ```ts
 import { parseTimeRangeFromEnds } from 'timeform'
 
-const ctx = { now: '2026-11-30T15:20:45+09:00', offset: '+09:00' }
-parseTimeRangeFromEnds('2h', undefined, ctx) // => { since: 1796012445000, until: null }
-parseTimeRangeFromEnds('/D', '1h', ctx) // => { since: 1795964400000, until: 1795968000000 }
+// When the current time is 2026-11-30T15:20:45+09:00 and the local offset is +09:00
+parseTimeRangeFromEnds('2h', undefined)
+// => { since: 1796012445000, until: null } (from 2 hours ago: 2026-11-30T13:20:45+09:00)
+
+parseTimeRangeFromEnds('/D', '1h')
+// => { since: 1795964400000, until: 1795968000000 } (today from 00:00 to 01:00)
 ```
 
-The result matches joining the two endpoints with `..` and passing them to `parseTimeRange` (e.g. `parseTimeRangeFromEnds('/D', '1h')` is the same as `parseTimeRange('/D..1h')`). An empty string is not treated as left out but is an error (so that an unset variable expanded to empty in `--since "$SINCE"` is not mistaken for "unbounded").
+The result matches joining the two endpoints with `..` and passing them to `parseTimeRange` (e.g. `parseTimeRangeFromEnds('/D', '1h')` is the same as `parseTimeRange('/D..1h')`). An empty string is not treated as left out but is an error (so that an unset variable that became empty in `--since "$SINCE"` is not mistaken for unbounded).
 
 ## Context
 
@@ -161,14 +166,14 @@ The reference time `now` for relative expressions, the offset `offset` used wher
 
 ```ts
 type Context = {
-  now?: string | number | Date // number is epoch ms, string is a datetime expression ('-1d', 'now+1Y'). Defaults to the current time
+  now?: string | number | Date // string is a datetime expression ('-1d', 'now+1Y'), number is epoch ms. Defaults to the current time
   offset?: string              // 'Z', '+09:00', '+0900', '-05:30:00', ... Defaults to the local offset
   min?: string | number | Date // Lower end of the domain. string is an endpoint expression ('30d', 'now/D')
   max?: string | number | Date // Upper end of the domain
 }
 ```
 
-Passing `undefined` or an empty string for a property is the same as leaving it out. You can pass environment variables and the like as they are, as in `{ offset: process.env.APP_OFFSET }`.
+Passing `undefined` or an empty string for a property is the same as leaving it out.
 
 ### Fixing `now` and the offset (`resolveContext`)
 
@@ -177,16 +182,20 @@ Without a context, each call reads the current time again. To align inputs on th
 ```ts
 import { parseTimestamp, resolveContext } from 'timeform'
 
-const rc = resolveContext({ now: '2026-11-30T15:20:45+09:00', offset: '+0900' })
-// rc => { now: 1796019645000, offset: '+09:00' }
-parseTimestamp('-1h', rc) - parseTimestamp('-2h', rc) // => 3600000
+// Fix the current time and the local offset, and share them
+const rc = resolveContext()
+parseTimestamp('-1h', rc) - parseTimestamp('-2h', rc) // => 3600000 (1 hour)
+
+// You can also give any reference time and offset
+resolveContext({ now: '2026-11-30T15:20:45+09:00', offset: '+0900' })
+// => { now: 1796019645000, offset: '+09:00' }
 ```
 
 `resolveContext` returns `now` settled to epoch ms and `offset` settled to the `Z` / `±HH:MM` form. A `ResolvedContext` can be passed to each function as a `Context` as it is. If `offset` is left out, it is fixed to the local offset at the time of resolving ([Time zones and daylight saving time](#time-zones-and-daylight-saving-time)).
 
 ### Domain (`min` / `max`)
 
-Specify the range of datetimes the application handles with `min` / `max`, and parsed ranges are clipped to their intersection with the domain. For a search over past logs, use `max: 'now'`; for 30-day retention, use `min: '30d', max: 'now'`.
+Specify the range of datetimes the application handles with `min` / `max`, and parsed ranges are clipped to fit within the domain. For a search over past logs, use `max: 'now'`; for 30-day retention, use `min: '30d', max: 'now'`.
 
 ```ts
 import { formatTimeRange, parseTimeRange } from 'timeform'
@@ -212,7 +221,7 @@ formatContextString({ now: '2026-11-30T15:20:45+09:00', max: 'now' })
 
 `tz` is only a record of the runtime environment and is not used for parsing.
 
-The library never reads environment variables on its own. At startup, the application reads `TIMEFORM_CONTEXT` with `readContextEnv`, which overrides the default context key by key.
+The library never reads environment variables on its own. At startup, read `TIMEFORM_CONTEXT` with `readContextEnv`, which overrides the default context key by key.
 
 ```ts
 import { parseTimeRange, readContextEnv, resolveContext } from 'timeform'
@@ -226,43 +235,13 @@ const range = parseTimeRange(process.argv[2] ?? '1h..', rc)
 TIMEFORM_CONTEXT='now=2026-11-30T15:20:45+09:00,offset=+09:00,tz=,tz_enabled=false,min=,max=now' mycmd '-1D/D..'
 ```
 
-You can also give only some of the keys (e.g. `TIMEFORM_CONTEXT=offset=Z`); the keys you leave out keep the application's defaults. There is also `parseContextString(s, base)`, which reads the string directly. See "Context string" in the specification for the details of the format.
-
-## Keeping offsets and datetime arithmetic
-
-`parseTimestamp` returns only epoch ms. To also get the offset written in the input, use `resolveTimestamp`. The returned `offset` is the offset evaluated last in the expression (the context's offset if none is given).
-
-```ts
-import { formatTimestamp, resolveTimestamp } from 'timeform'
-
-const ctx = { now: '2026-11-30T15:20:45+09:00', offset: '+09:00' }
-const a = resolveTimestamp('2026-01-31T23:30+01:00', ctx)
-// a => { timestamp: 1769898600000, offset: '+01:00' }
-formatTimestamp(a.timestamp, a.offset) // => '2026-01-31T23:30:00+01:00'
-```
-
-`apply` applies an expression that starts with an operation (`+1M`, `/D`, `T09:00`, ...) to an existing datetime (epoch ms) as the starting point. To carry over the input's offset and continue calendar arithmetic, use `resolveApply` and pass the resolved `offset` to the next context.
-
-```ts
-import { apply, formatTimestamp, resolveApply, resolveTimestamp } from 'timeform'
-
-const a = resolveTimestamp('2026-01-31T23:30+01:00')
-
-// 1 month later on the +01:00 calendar (1 month after 01-31 is 02-28)
-const b = resolveApply(a.timestamp, '+1M', { offset: a.offset })
-formatTimestamp(b.timestamp, b.offset) // => '2026-02-28T23:30:00+01:00'
-
-// 1 month later on the +09:00 calendar (it is 02-01 07:30 in +09:00, so 03-01 07:30)
-formatTimestamp(apply(a.timestamp, '+1M', { offset: '+09:00' }), '+09:00') // => '2026-03-01T07:30:00+09:00'
-```
-
-`apply` uses only the `offset` of the context, and an expression that does not start with an operation (`2026-01-01`, `5m`, ...) is a `syntax` error. Ranges likewise have `resolveTimeRange` and `resolveTimeRangeFromEnds`, which return each endpoint as `{ timestamp, offset }`.
+If you give only some of the keys (e.g. `TIMEFORM_CONTEXT=offset=Z`), the keys you leave out keep their defaults. There is also `parseContextString(s, base)`, which reads the string directly. See "Context string" in the specification for the details of the format.
 
 ## Output and normalization
 
 ### Formatting datetimes and ranges (`formatTimestamp` / `formatTimeRange`)
 
-The output is in RFC 3339 form. Fractional seconds use the fewest digits that lose no precision, and if you leave out the offset (the second argument), the local offset at the time of the call is used.
+The output is in RFC 3339 form. Fractional seconds use the fewest digits that lose no precision. If you leave out the offset (the second argument), the local offset at the time of the call is used.
 
 ```ts
 import { formatTimeRange, formatTimestamp } from 'timeform'
@@ -279,10 +258,10 @@ formatTimeRange({ since: 1796019645000, until: null }, 'Z') // => '2026-11-30T06
 ```ts
 import { formatDuration } from 'timeform'
 
-formatDuration(93784000) // => '1d2h'
+formatDuration(93784000) // => '1d2h' (1d2h3m4s truncated to the top 2 units)
 formatDuration(53000) // => '0m53s'
 formatDuration(1234.5, { maxUnits: 1, digits: 3 }) // => '1.234s'
-formatDuration(3599900, { roundingMode: 'expand' }) // => '1h0m'
+formatDuration(3599900, { roundingMode: 'expand' }) // => '1h0m' (59m59.9s rounded up)
 formatDuration(-192000, { padFirstUnit: '0' }) // => '-03m12s'
 ```
 
@@ -318,6 +297,35 @@ normalizeTimeRange('/M..10d', ctx) // => '2026-11-01T00:00:00+09:00..2026-11-11T
 
 `normalizeTimestamp` and `normalizeTimeRange` write in the context's offset.
 
+## Keeping offsets and datetime arithmetic
+
+`parseTimestamp` returns only epoch ms. To also get the offset written in the input, use `resolveTimestamp`. The returned `offset` is the offset evaluated last in the expression (the context's offset if none is given).
+
+```ts
+import { formatTimestamp, resolveTimestamp } from 'timeform'
+
+const a = resolveTimestamp('2026-01-31T23:30+01:00')
+// a => { timestamp: 1769898600000, offset: '+01:00' }
+formatTimestamp(a.timestamp, a.offset) // => '2026-01-31T23:30:00+01:00'
+```
+
+`apply` applies an expression that starts with an operation (`+1M`, `/D`, `T09:00` and so on) to an existing datetime (epoch ms) as the starting point. To carry over the input's offset and continue calendar arithmetic, use `resolveApply` and pass the resolved `offset` to the next context.
+
+```ts
+import { apply, formatTimestamp, resolveApply, resolveTimestamp } from 'timeform'
+
+const a = resolveTimestamp('2026-01-31T23:30+01:00')
+
+// 1 month later on the +01:00 calendar (1 month after 01-31 is 02-28)
+const b = resolveApply(a.timestamp, '+1M', { offset: a.offset })
+formatTimestamp(b.timestamp, b.offset) // => '2026-02-28T23:30:00+01:00'
+
+// 1 month later on the +09:00 calendar (it is 02-01 07:30 in +09:00, so 03-01 07:30)
+formatTimestamp(apply(a.timestamp, '+1M', { offset: '+09:00' }), '+09:00') // => '2026-03-01T07:30:00+09:00'
+```
+
+`apply` uses only the `offset` of the context, and an expression that does not start with an operation (`2026-01-01`, `5m` and so on) is a `syntax` error. Ranges likewise have `resolveTimeRange` and `resolveTimeRangeFromEnds`, which return each endpoint as `{ timestamp, offset }`.
+
 ## Error handling
 
 A mistake in the input string or the context throws a `TimeformError`.
@@ -341,14 +349,14 @@ try {
 | Property | Content |
 |---|---|
 | `kind` | The error class of the specification (table below) |
-| `reason` | A reason code that refines `kind` (`'misspelled_unit'`, `'week_truncation'`, ...; type `ErrorReason`) |
+| `reason` | A reason code that refines `kind` (`'misspelled_unit'`, `'week_truncation'` and so on; type `ErrorReason`) |
 | `input` | The input string that failed |
 | `index` | The position of the mistake in `input` (UTF-16 code units, from 0) |
 
 | `kind` | Meaning |
 |---|---|
 | `syntax` | Grammar violation (including input over 256 characters and misspelled units such as `msec`) |
-| `invalid_datetime` | A datetime field or offset out of range (month `13`, day `0`, an invalid offset, ...) |
+| `invalid_datetime` | A datetime field or offset out of range (month `13`, day `0`, an invalid offset and so on) |
 | `out_of_range` | The value exceeds the range that can be handled ([Precision and range](#precision-and-range)) |
 | `missing_sign` | A range endpoint needs a sign (e.g. `1M/M..` → `-1M/M..`) |
 | `range_without_anchor` | Both ends of a range are unsigned durations, so there is no starting point (e.g. `1h..2h`) |
@@ -395,17 +403,7 @@ setErrorExplainer(undefined)
 
 ### Mistakes in the calling code (`RangeError`)
 
-A mistake in the calling code rather than in the input string throws a `RangeError`. This covers `NaN`, `Infinity` and out-of-range values passed to `format*` and `stringifyDuration`, invalid options and offsets, and an invalid base for `apply` / `resolveApply` (a mistake in the context is a `TimeformError` with `invalid_context`).
-
-## Precision and range
-
-- **Value range**: Datetimes from `0001-01-01T00:00:00Z` to `275760-09-12T00:00:00Z`; durations up to `Number.MAX_SAFE_INTEGER` (2^53 − 1) ms (about 285,000 years) in absolute value. Out of range is an `out_of_range` error.
-- **Input length limit**: Up to 256 characters (Unicode code points) per expression.
-- **Floating-point precision**: Values are ms in double-precision floating point (`number`). Everyday input such as `1.15h`, `0.1ms0.2ms` and `9us` gives exactly the decimal value you wrote, but in these cases the last digit can have a rounding error:
-  - A number with more than 15 significant digits
-  - Adding several terms that have fractions below 1 ns
-  - The part of a datetime below 1 ms (around 2026, the smallest step epoch ms can represent is about 240 ns)
-  - A duration over about 104 days in absolute value that also has a fraction below 1 ms
+A mistake in the calling code rather than in the input string throws a `RangeError`. This covers `NaN`, `Infinity` and out-of-range values passed to `format*` or `stringifyDuration`, invalid options and offsets, and an invalid base for `apply` / `resolveApply` (a mistake in the context is a `TimeformError` with `invalid_context`).
 
 ## Time zones and daylight saving time
 
@@ -420,6 +418,16 @@ if (hasLocalOffsetChange()) {
   console.warn('This environment observes daylight saving time. Datetimes are read with a single fixed offset.')
 }
 ```
+
+## Precision and range
+
+- **Value range**: Datetimes from `0001-01-01T00:00:00Z` to `275760-09-12T00:00:00Z`; durations up to `Number.MAX_SAFE_INTEGER` ms (about 285,000 years) in absolute value. Out of range is an `out_of_range` error.
+- **Input length limit**: Up to 256 characters (Unicode code points) per expression.
+- **Floating-point precision**: Values are ms in double-precision floating point (`number`). Everyday input such as `1.15h`, `0.1ms0.2ms` and `9us` gives exactly the decimal value you wrote, but in these cases the last digit can have a rounding error:
+  - A number with more than 15 significant digits
+  - Adding several terms that have fractions below 1 ns
+  - The part of a datetime below 1 ms (around 2026, the smallest step epoch ms can represent is about 240 ns)
+  - A duration over about 104 days in absolute value that also has a fraction below 1 ms
 
 ## Bundle size
 
@@ -443,7 +451,7 @@ Approximate sizes when each is bundled alone with `bun build --minify`.
 | `parseTimeRange(s, ctx?)` | Convert a range to `{ since, until }` |
 | `parseTimeRangeFromEnds(since, until, ctx?)` | Build a range from separate endpoints |
 | `resolveTimestamp` / `resolveTimeRange` / `resolveTimeRangeFromEnds` | Return the value with the resolved offset |
-| `apply(base, expr, ctx?)` / `resolveApply` | Apply an operation (`+1M`, `/D`, ...) to a datetime |
+| `apply(base, expr, ctx?)` / `resolveApply` | Apply an operation (`+1M`, `/D` and so on) to a datetime |
 | `resolveContext(ctx?)` | Fix `now` and the offset |
 | `formatContextString(ctx?)` / `parseContextString(s, base?)` / `readContextEnv(base?, env?)` | Write and read context strings |
 | `formatTimestamp(ts, offset?)` / `formatTimeRange(r, offset?)` | Turn a datetime or range into an RFC 3339 string |
