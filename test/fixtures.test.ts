@@ -1,14 +1,29 @@
-// 仕様のリポ (kawaz/timeform) の fixture (基本版) を、/ms 版と /temporal 版で確かめる。
+// 仕様のリポ (kawaz/timeform) の fixture (基本版) で、仕様への適合を確かめる。
 // fixture は test/fixtures/timeform/ に pin した写し (just update-fixtures <rev> で取り込む。pin した commit は test/fixtures/timeform.rev)。
-// タイムゾーンあり版の fixture (test/fixtures/timeform/timezone/) は、タイムゾーンあり版を実装していないので読まない
+// 読まないもの: タイムゾーンあり版の fixture (timezone/ の下。この実装はタイムゾーンあり版を持たない) と、
+// 入力の種類の自動判定の auto.json (DESIGN「不採用とした設計案」: 入力種別を自動判定する関数は持たない)
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as v from 'valibot'
-import type { Result } from '../src/core/error.ts'
-import type { FormatDurationOptions } from '../src/core/format.ts'
-import * as ms from '../src/ms/index.ts'
-import * as temporal from '../src/temporal/index.ts'
+import {
+  type Context,
+  type FormatDurationOptions,
+  formatDuration,
+  formatTimestamp,
+  normalizeDuration,
+  normalizeTimeRange,
+  normalizeTimestamp,
+  parseContextString,
+  parseDuration,
+  parseTimestamp,
+  resolveApply,
+  resolveContext,
+  resolveTimeRange,
+  resolveTimestamp,
+  TimeformError,
+} from '../src/index.ts'
+import { FIXTURE_EXCLUSIONS } from './fixture-overrides.ts'
 
 const DIR = join(import.meta.dir, 'fixtures', 'timeform')
 
@@ -53,16 +68,13 @@ function load(file: string): Fixture[] {
 }
 
 const FILES = readdirSync(DIR, { withFileTypes: true })
-  .filter((e) => e.isFile() && e.name.endsWith('.json'))
+  .filter((e) => e.isFile() && e.name.endsWith('.json') && e.name !== 'auto.json')
   .map((e) => e.name)
   .sort()
 
-// fixture の結果: 正規化・表示した文字列か、エラーの分類 (format 系の不正なオプションは invalid_option)
-type Outcome = { value: string } | { error: string }
-
-function outcome(r: Result<string>): Outcome {
-  return r.ok ? { value: r.value } : { error: r.error.kind }
-}
+// fixture の結果: 正規化・表示した文字列と解決時のオフセットか、エラーの分類
+type Zone = string | { since: string | null; until: string | null }
+type Outcome = { value: string; zone?: Zone } | { error: string }
 
 // fixture の options (snake_case) を FormatDurationOptions (camelCase) にする
 function formatOptions(f: Fixture): FormatDurationOptions {
@@ -79,78 +91,91 @@ function formatOptions(f: Fixture): FormatDurationOptions {
   }
 }
 
-// format 系の関数は不正なオプションに RangeError を throw する (API 1.2)。fixture の invalid_option に当たる
-function formatted(run: () => string): Outcome {
+// TimeformError はエラーの分類に、format 系の関数が不正なオプションに throw する RangeError は invalid_option にする
+function run(f: () => Outcome): Outcome {
   try {
-    return { value: run() }
+    return f()
   } catch (e) {
+    if (e instanceof TimeformError) return { error: e.kind }
     if (e instanceof RangeError) return { error: 'invalid_option' }
     throw e
   }
 }
 
-type ParseType = 'timestamp' | 'duration' | 'timerange'
-
-function runMs(f: Fixture, type: ParseType | 'format_duration'): Outcome {
-  if (type === 'format_duration') {
-    const d = ms.parseDurationSafe(f.input)
-    return d.ok ? formatted(() => ms.formatDuration(d.value, formatOptions(f))) : { error: d.error.kind }
-  }
-  if (type === 'duration') return outcome(ms.normalizeDurationSafe(f.input))
-  const init = ms.parseContextStringSafe(f.context ?? '')
-  if (!init.ok) return { error: init.error.kind }
-  return outcome(type === 'timestamp' ? ms.normalizeTimestampSafe(f.input, init.value) : ms.normalizeTimeRangeSafe(f.input, init.value))
+function outcome(f: Fixture): Outcome {
+  return run(() => {
+    switch (f.type) {
+      case 'duration':
+        return { value: normalizeDuration(f.input) }
+      case 'format_duration':
+        return { value: formatDuration(parseDuration(f.input), formatOptions(f)) }
+      case 'timestamp': {
+        const ctx: Context = parseContextString(f.context ?? '')
+        const value = normalizeTimestamp(f.input, ctx)
+        return { value, zone: resolveTimestamp(f.input, ctx).offset }
+      }
+      case 'timerange': {
+        const ctx: Context = parseContextString(f.context ?? '')
+        const value = normalizeTimeRange(f.input, ctx)
+        const r = resolveTimeRange(f.input, ctx)
+        return { value, zone: { since: r.since?.offset ?? null, until: r.until?.offset ?? null } }
+      }
+      case 'apply': {
+        // 正規化はコンテキストのオフセットで出力し、解決時のオフセットは resolveApply が返すもの
+        const rc = resolveContext(parseContextString(f.context ?? ''))
+        const r = resolveApply(parseTimestamp(f.base ?? '', { now: 0, offset: 'Z' }), f.input, rc)
+        return { value: formatTimestamp(r.timestamp, rc.offset), zone: r.offset }
+      }
+      case 'auto':
+        throw new Error('auto.json は読まない')
+    }
+  })
 }
 
-function runTemporal(f: Fixture, type: ParseType | 'format_duration'): Outcome {
-  if (type === 'format_duration') {
-    const d = temporal.parseDurationSafe(f.input)
-    return d.ok ? formatted(() => temporal.formatDuration(d.value, formatOptions(f))) : { error: d.error.kind }
-  }
-  if (type === 'duration') return outcome(temporal.normalizeDurationSafe(f.input))
-  const init = temporal.parseContextStringSafe(f.context ?? '')
-  if (!init.ok) return { error: init.error.kind }
-  return outcome(
-    type === 'timestamp' ? temporal.normalizeTimestampSafe(f.input, init.value) : temporal.normalizeTimeRangeSafe(f.input, init.value),
-  )
-}
-
-// 期待する結果と比べる。整数の ns で持つ実装 (/temporal) は normalized_ns / formatted_ns があればそちらと比べる。
+// 期待する結果と比べる。この実装は小数も持てる実装なので normalized / formatted (10 進のまま計算した値) と比べる。
 // error が配列なら、どれか 1 つの分類を報告すれば合格 (複数の分類が当てはまる入力)
-function check(f: Fixture, got: Outcome, ns: boolean): void {
+function check(f: Fixture, got: Outcome): void {
   const e = f.expect
   if (e.error !== undefined) {
     const kinds = typeof e.error === 'string' ? [e.error] : e.error
-    expect('error' in got ? kinds : []).toContain('error' in got ? got.error : `(成功: ${'value' in got ? got.value : ''})`)
+    expect('error' in got ? kinds : []).toContain('error' in got ? got.error : `(成功: ${got.value})`)
     return
   }
-  const want = f.type === 'format_duration' ? (ns ? (e.formatted_ns ?? e.formatted) : e.formatted) : ns ? (e.normalized_ns ?? e.normalized) : e.normalized
+  const want = f.type === 'format_duration' ? e.formatted : e.normalized
   if (want === undefined) throw new Error(`fixture ${f.id} に期待値が無い`)
-  expect(got).toEqual({ value: want })
+  expect('error' in got ? got : got.value).toEqual(want)
+  if (e.resolved_zone !== undefined) expect('zone' in got ? got.zone : undefined).toEqual(e.resolved_zone)
 }
+
+function passes(f: Fixture): boolean {
+  try {
+    check(f, outcome(f))
+    return true
+  } catch {
+    return false
+  }
+}
+
+const allIds = new Set<string>()
 
 for (const file of FILES) {
   const fixtures = load(file)
   describe(`fixture ${file}`, () => {
     for (const f of fixtures) {
-      const type = f.type
+      allIds.add(f.id)
       const title = `${f.id} | ${f.input}`
-      if (type === 'auto') {
-        // 入力の種類の自動判定の API は timeform-ts に無い。飛ばしたことが出力に残るよう skip にする
-        test.skip(`[auto: 自動判定の API が無いので飛ばす] ${title}`, () => {})
+      const excluded = FIXTURE_EXCLUSIONS[f.id]
+      if (excluded !== undefined) {
+        test.skip(`[除外: ${excluded}] ${title}`, () => {})
+        // 除外は精度の制限で通らないものだけ。通るようになったら除外を外す
+        test(`除外した fixture は今も通らない: ${f.id}`, () => expect(passes(f)).toBe(false))
         continue
       }
-      if (type === 'apply') {
-        // 起点を与えた演算の適用の TS の API の形が決まっていない (kawaz に確認中)
-        test.skip(`[apply: 適用の API が未定なので飛ばす] ${title}`, () => {})
-        continue
-      }
-      test(`/ms ${title}`, () => check(f, runMs(f, type), false))
-      test(`/temporal ${title}`, () => check(f, runTemporal(f, type), true))
-      if (f.expect.resolved_zone !== undefined) {
-        // 解決時のオフセットを取り出す TS の API の形が決まっていない (kawaz に確認中)。値の比較は上のテストで行う
-        test.skip(`[resolved_zone: 取り出す API が未定なので飛ばす] ${title}`, () => {})
-      }
+      test(title, () => check(f, outcome(f)))
     }
   })
 }
+
+test('除外の id はすべて fixture に実在する', () => {
+  for (const id of Object.keys(FIXTURE_EXCLUSIONS)) expect(allIds.has(id) ? id : `(無い id: ${id})`).toBe(id)
+})

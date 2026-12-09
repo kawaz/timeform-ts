@@ -1,68 +1,76 @@
-// 仕様「エラー分類」の分類と報告の順、API 1 の TimeformError (input / index / message)
-import { describe, expect, test } from 'bun:test'
+// 仕様「エラー分類」、DESIGN「エラー」(TimeformError の kind・reason・input・index、explainError、setErrorExplainer、safe)
+import { afterEach, describe, expect, test } from 'bun:test'
 import {
-  newParserContext,
-  newParserContextSafe,
-  parseDurationSafe,
-  parseTimestampSafe,
+  explainError,
+  formatTimestamp,
+  parseDuration,
+  parseTimeRange,
+  parseTimestamp,
+  resolveContext,
+  safe,
+  setErrorExplainer,
   TimeformError,
-} from '../src/ms/index.ts'
-import { TimeformError as RootTimeformError } from '../src/index.ts'
-import { ctx, expectError, NOW } from './helpers.ts'
+} from '../src/index.ts'
+import { ctx, expectError, expectFailed, NOW } from './helpers.ts'
 
-const p = ctx()
+const C = ctx()
+const ts = (s: string) => parseTimestamp(s, C)
 
 describe('エラー分類: 各分類', () => {
   test('syntax: 文法に合わない・256 文字を超える・結果を変えないオフセット・案内のための綴り', () => {
-    expectError(p.parseTimestampSafe('now+'), 'syntax')
-    expectError(p.parseTimestampSafe(`now${'+1h'.repeat(86)}`), 'syntax')
-    expectError(p.parseTimestampSafe('now+9h+09:00'), 'syntax')
-    expectError(parseDurationSafe('1msec'), 'syntax')
-    expectError(p.parseTimestampSafe('now/W'), 'syntax')
+    expectError(() => ts('now+'), 'syntax')
+    expectError(() => ts(`now${'+1h'.repeat(86)}`), 'syntax')
+    expectError(() => ts('now+9h+09:00'), 'syntax')
+    expectError(() => parseDuration('1msec'), 'syntax')
+    expectError(() => ts('now/W'), 'syntax')
   })
 
   test('invalid_datetime: 月の 0 / 13、日の 0、オフセットの時・分・秒', () => {
-    expectError(p.parseTimestampSafe('2026-0-1'), 'invalid_datetime')
-    expectError(p.parseTimestampSafe('2026-13-1'), 'invalid_datetime')
-    expectError(p.parseTimestampSafe('2026-1-0'), 'invalid_datetime')
-    expectError(p.parseTimestampSafe('2026-01-01T00:00+24:00'), 'invalid_datetime')
-    expectError(p.parseTimestampSafe('2026-01-01T00:00+2360'), 'invalid_datetime')
-    expectError(p.parseTimestampSafe('2026-01-01T00:00+235960'), 'invalid_datetime')
+    expectError(() => ts('2026-0-1'), 'invalid_datetime')
+    expectError(() => ts('2026-13-1'), 'invalid_datetime')
+    expectError(() => ts('2026-1-0'), 'invalid_datetime')
+    expectError(() => ts('2026-01-01T00:00+24:00'), 'invalid_datetime')
+    expectError(() => ts('2026-01-01T00:00+2360'), 'invalid_datetime')
+    expectError(() => ts('2026-01-01T00:00+235960'), 'invalid_datetime')
   })
 
   test('out_of_range: 値が実装の範囲を超える', () => {
-    expectError(p.parseTimestampSafe('0000-01-01'), 'out_of_range')
-    expectError(parseDurationSafe('99999999999999999999h'), 'out_of_range')
+    expectError(() => ts('0000-01-01'), 'out_of_range')
+    expectError(() => parseDuration('99999999999999999999h'), 'out_of_range')
   })
 
   test('missing_sign / range_without_anchor / clock_mismatch', () => {
-    expectError(p.parseTimeRangeSafe('1M/M..'), 'missing_sign')
-    expectError(p.parseTimeRangeSafe('1M..2h'), 'range_without_anchor')
-    expectError(p.parseTimeRangeSafe('2026-01-01T10:00Z..18:00+01:00'), 'clock_mismatch')
+    expectError(() => parseTimeRange('1M/M..', C), 'missing_sign')
+    expectError(() => parseTimeRange('1M..2h', C), 'range_without_anchor')
+    expectError(() => parseTimeRange('2026-01-01T10:00Z..18:00+01:00', C), 'clock_mismatch')
   })
 
-  test('invalid_context: コンテキストの誤り (式の構文の誤りも含む)', () => {
-    expectError(newParserContextSafe({ offset: '+9' }), 'invalid_context')
-    expectError(newParserContextSafe({ offset: '+24:00' }), 'invalid_context')
-    expectError(newParserContextSafe({ min: 'now+' }), 'invalid_context')
-    expectError(newParserContextSafe({ min: '1h-1m' }), 'invalid_context') // missing_sign も invalid_context
-    expectError(newParserContextSafe({ min: '1h', max: '2h' }), 'invalid_context') // range_without_anchor も
-    expectError(newParserContextSafe({ min: '2026-13-01' }), 'invalid_context') // invalid_datetime も
-    expectError(newParserContextSafe({ now: NOW, offset: 'Z', min: '2026-01-01T10:00+01:00', max: '18:00' }), 'invalid_context')
+  test('invalid_context: コンテキストの誤り (式の構文の誤りも含む)。reason は式そのものの理由コードを保つ', () => {
+    const resolve = safe(resolveContext)
+    expect(expectFailed(resolve({ offset: '+9' }), 'invalid_context', 0).reason).toBe('invalid_context_offset')
+    expectFailed(resolve({ offset: '+24:00' }), 'invalid_context')
+    expect(expectFailed(resolve({ min: 'now+' }), 'invalid_context', 4).reason).toBe('missing_term')
+    expect(expectFailed(resolve({ min: '1h-1m' }), 'invalid_context').reason).toBe('missing_sign')
+    expect(expectFailed(resolve({ min: '1h', max: '2h' }), 'invalid_context').reason).toBe('range_without_anchor')
+    expect(expectFailed(resolve({ min: '2026-13-01' }), 'invalid_context').reason).toBe('invalid_month')
+    expect(expectFailed(resolve({ now: NOW, offset: 'Z', min: '2026-01-01T10:00+01:00', max: '18:00' }), 'invalid_context').reason).toBe('clock_mismatch')
   })
 
-  test('invalid_number: 引数の number が NaN・Infinity・範囲外', () => {
-    for (const now of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 8.64e15 + 1, -62_135_596_800_001]) {
-      const r = newParserContextSafe({ now, offset: 'Z' })
-      expectError(r, 'invalid_number', 0)
-      expect(r.error?.input).toBe(now)
+  test('invalid_context: number・Date の NaN・Infinity・範囲外・不正な Date (input は String(値)、index は 0)', () => {
+    const resolve = safe(resolveContext)
+    for (const now of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 8.64e15 - 86_400_000 + 1, -62_135_596_800_001]) {
+      const e = expectFailed(resolve({ now, offset: 'Z' }), 'invalid_context', 0)
+      expect(e.reason).toBe('invalid_context_value')
+      expect(e.input).toBe(String(now))
     }
-    expectError(p.withNowSafe(Number.NaN), 'invalid_number')
+    expect(expectFailed(resolve({ now: new Date(Number.NaN) }), 'invalid_context', 0).input).toBe('Invalid Date')
+    expectFailed(resolve({ min: Number.NaN }), 'invalid_context', 0)
+    expectFailed(resolve({ max: new Date(9e15) }), 'invalid_context', 0)
   })
 })
 
 describe('エラー分類: 複数の分類が当てはまる入力', () => {
-  // どれを報告するかは実装が決める (仕様「エラー分類」)。当てはまる分類のどれか 1 つを、throw せずに Result で返すことだけを確かめる
+  // どれを報告するかは実装が決める (仕様「エラー分類」)。当てはまる分類のどれか 1 つを TimeformError で報告することだけを確かめる
   test.each([
     ['2h-15m..now+', ['syntax', 'missing_sign']],
     ['2026-13-01..now+', ['syntax', 'invalid_datetime']],
@@ -78,63 +86,67 @@ describe('エラー分類: 複数の分類が当てはまる入力', () => {
     ['2026-01-01T23:00+09:00..27:00+24:00', ['invalid_datetime', 'clock_mismatch']],
     ['2026-01-01T23:00+09:00..27:00+300000Y', ['out_of_range', 'clock_mismatch']],
   ] as const)('%s → %p のどれか', (input, kinds) => {
-    const r = p.parseTimeRangeSafe(input)
+    const r = safe(parseTimeRange)(input, C)
     if (r.ok) throw new Error(`エラーを期待したが成功した: ${input}`)
     expect<readonly string[]>(kinds).toContain(r.error.kind)
   })
 })
 
-describe('API 1 TimeformError の input と index', () => {
+describe('TimeformError の input と index', () => {
   test('input は失敗した文字列そのもの、index は UTF-16 の code unit で 0 始まり', () => {
-    const r = p.parseTimestampSafe('now/D[\u{1F600}]+1X')
-    expectError(r, 'syntax', 11)
-    expect(r.error?.input).toBe('now/D[\u{1F600}]+1X')
+    expect(expectError(() => ts('now/D[\u{1F600}]+1X'), 'syntax', 11).input).toBe('now/D[\u{1F600}]+1X')
   })
 
   test('parseTimeRange: range_without_anchor は .. の位置、missing_sign と clock_mismatch は該当する端点の先頭', () => {
-    const s = '1h..2h'
-    const r = p.parseTimeRangeSafe(s)
-    expectError(r, 'range_without_anchor', 2)
-    expect(r.error?.input).toBe(s)
-    expectError(p.parseTimeRangeSafe('now..1h-1m'), 'missing_sign', 5)
-    expectError(ctx({ offset: '+09:00' }).parseTimeRangeSafe('2026-01-01T10:00Z..18:00'), 'clock_mismatch', 19) // 右の端点が時刻だけの表記
+    expect(expectError(() => parseTimeRange('1h..2h', C), 'range_without_anchor', 2).input).toBe('1h..2h')
+    expectError(() => parseTimeRange('now..1h-1m', C), 'missing_sign', 5)
+    expectError(() => parseTimeRange('2026-01-01T10:00Z..18:00', ctx({ offset: '+09:00' })), 'clock_mismatch', 19) // 右の端点が時刻だけの表記
   })
 
-  test('parseTimeRangeFromEnds: 該当する端点の文字列で index は 0。Duration どうしは右の端点', () => {
-    const r1 = p.parseTimeRangeFromEndsSafe('1h', '2h')
-    expectError(r1, 'range_without_anchor', 0)
-    expect(r1.error?.input).toBe('2h')
-    const r2 = p.parseTimeRangeFromEndsSafe('now', '1h-1m')
-    expectError(r2, 'missing_sign', 0)
-    expect(r2.error?.input).toBe('1h-1m')
-    const r3 = p.parseTimeRangeFromEndsSafe('18:00', '2026-01-01T10:00+01:00')
-    expectError(r3, 'clock_mismatch', 0)
-    expect(r3.error?.input).toBe('18:00')
-    const r4 = p.parseTimeRangeFromEndsSafe('now', 'now+x')
-    expectError(r4, 'syntax', 4)
-    expect(r4.error?.input).toBe('now+x')
+  test('コンテキストの式の誤りは、input が誤りのあったプロパティの値で、index はその中の位置', () => {
+    const e = expectError(() => resolveContext({ now: NOW, min: 'now+x' }), 'invalid_context', 4)
+    expect(e.input).toBe('now+x')
+    expect(expectError(() => resolveContext({ now: '2026-13-01' }), 'invalid_context', 5).input).toBe('2026-13-01')
+    // 定義域の Duration どうしは上端の式の先頭
+    expect(expectError(() => resolveContext({ min: '1h', max: '2h' }), 'invalid_context', 0).input).toBe('2h')
   })
 
-  test('TimeformError は 1 つのクラスで、パッケージ直下からも同じクラス', () => {
-    const r = parseTimestampSafe('x', { now: NOW, offset: 'Z' })
-    expect(r.error).toBeInstanceOf(TimeformError)
-    expect(r.error).toBeInstanceOf(RootTimeformError)
-    expect(r.error).toBeInstanceOf(Error)
-    expect(() => newParserContext({ offset: 'x' })).toThrow(TimeformError)
-  })
-
-  test('Safe の付かない関数は throw し、Safe 版は Result を返す', () => {
-    expect(() => p.parseTimestamp('x')).toThrow(TimeformError)
-    const r = p.parseDurationSafe('1x')
-    expect(r.ok).toBe(false)
-    expect(r.value).toBeUndefined()
-    const ok = p.parseDurationSafe('1h')
-    expect(ok).toEqual({ ok: true, value: 3_600_000, error: undefined })
-    expect(p.parseDurationSafe('x').value ?? 42).toBe(42)
+  test('TimeformError は Error のサブクラスで、kind・reason・input・index を持つ', () => {
+    const e = expectError(() => ts('x'), 'syntax', 0)
+    expect(e).toBeInstanceOf(Error)
+    expect(e.name).toBe('TimeformError')
+    expect(e.reason).toBe('unknown_word')
+    expect(e.input).toBe('x')
   })
 })
 
-describe('API 1 エラーの message (原因と対処法)', () => {
+describe('safe', () => {
+  test('TimeformError を失敗の Result にし、成功は値の Result にする', () => {
+    const parse = safe(parseDuration)
+    expect(parse('1h')).toEqual({ ok: true, value: 3_600_000, error: undefined })
+    const r = parse('1x')
+    expect(r.ok).toBe(false)
+    expect(r.value).toBeUndefined()
+    expect(r.error).toBeInstanceOf(TimeformError)
+    expect(parse('x').value ?? 42).toBe(42)
+  })
+
+  test('省略できる引数もそのまま渡せる', () => {
+    expect(safe(parseTimestamp)('now', C)).toEqual({ ok: true, value: NOW, error: undefined })
+    expect(safe(parseTimestamp)('now').ok).toBe(true)
+  })
+
+  test('TimeformError 以外の例外 (呼び出し側プログラムの誤りの RangeError など) はそのまま throw する', () => {
+    expect(() => safe(formatTimestamp)(Number.NaN, 'Z')).toThrow(RangeError)
+    const boom = safe((): number => {
+      throw new TypeError('boom')
+    })
+    expect(() => boom()).toThrow(TypeError)
+  })
+})
+
+describe('explainError (原因と対処法の英語の文)', () => {
+  // 案内文に、正しい書き方が含まれる
   test.each([
     ['duration', '500msec', '500ms'],
     ['duration', '1millis', '1ms'],
@@ -142,15 +154,47 @@ describe('API 1 エラーの message (原因と対処法)', () => {
     ['duration', '1M', '-1M'],
     ['duration', '1d/D', '-1d/D'],
     ['timestamp', 'today', 'now/D'],
+    ['timestamp', 'yesterday', 'now-1D/D'],
+    ['timestamp', 'tomorrow', 'now+1D/D'],
     ['timestamp', '@-86400s', '@0s-86400s'],
     ['timestamp', 'now/d', '/D'],
     ['timestamp', 'now/y', '/Y'],
     ['timestamp', 'now/W', '/mon'],
     ['timestamp', 'now/w', '/sun'],
     ['timestamp', 'now+09:00', 'now+1M+09:00'],
-  ] as const)('%s %s の message に %s', (kind, input, hint) => {
-    const r = kind === 'duration' ? p.parseDurationSafe(input) : p.parseTimestampSafe(input)
-    expectError(r, 'syntax')
-    expect(r.error?.message).toContain(hint)
+    ['timestamp', '@1700000000', '@1700000000s'],
+  ] as const)('%s %s の案内文に %s', (kind, input, hint) => {
+    const e = expectError(() => (kind === 'duration' ? parseDuration(input) : ts(input)), 'syntax')
+    expect(explainError(e)).toContain(hint)
+  })
+
+  test('コンテキストの値の誤りには、どの値の誤りかを前に付ける', () => {
+    const e = expectError(() => resolveContext({ min: '2026-13-01' }), 'invalid_context')
+    expect(explainError(e)).toBe("Invalid context value '2026-13-01': Write the month as 1-12.")
+  })
+})
+
+describe('message の既定と setErrorExplainer', () => {
+  afterEach(() => setErrorExplainer(undefined))
+
+  test('既定の message は kind と位置だけの短い英語', () => {
+    expect(expectError(() => parseDuration('500msec'), 'syntax').message).toBe('syntax error at 3: 500msec')
+  })
+
+  test('setErrorExplainer(explainError) を呼ぶと、以降に生成される TimeformError の message が案内文になる', () => {
+    const before = expectError(() => parseDuration('500msec'), 'syntax')
+    setErrorExplainer(explainError)
+    const after = expectError(() => parseDuration('500msec'), 'syntax')
+    expect(after.message).toBe(explainError(after))
+    expect(after.message).toContain('500ms')
+    // 生成済みのエラーの message は変わらない
+    expect(before.message).toBe('syntax error at 3: 500msec')
+  })
+
+  test('独自の関数も渡せ、undefined で既定に戻る', () => {
+    setErrorExplainer((e) => `${e.reason}@${e.index}`)
+    expect(expectError(() => parseDuration('500msec'), 'syntax').message).toBe('misspelled_unit@3')
+    setErrorExplainer(undefined)
+    expect(expectError(() => parseDuration('500msec'), 'syntax').message).toBe('syntax error at 3: 500msec')
   })
 })

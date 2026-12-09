@@ -1,27 +1,29 @@
-// 仕様「出力と正規化」(API 1.2 出力と正規化)
+// 仕様「出力と正規化」、DESIGN「出力と正規化」「出力」
 import { describe, expect, test } from 'bun:test'
-import { localOffsetSecondsAt } from '../src/core/local.ts'
-import { formatOffsetSeconds } from '../src/core/parser.ts'
 import {
   type FormatDurationOptions,
   formatDuration,
   formatTimeRange,
   formatTimestamp,
-  newParserContext,
   normalizeDuration,
-  normalizeDurationSafe,
   normalizeTimeRange,
-  normalizeTimeRangeSafe,
   normalizeTimestamp,
-  normalizeTimestampSafe,
   parseDuration,
-} from '../src/ms/index.ts'
-import { expectError, NOW } from './helpers.ts'
+  parseTimestamp,
+  safe,
+  stringifyDuration,
+} from '../src/index.ts'
+import { formatOffset, localOffset } from '../src/offset.ts'
+import { expectError, expectFailed, NOW } from './helpers.ts'
 
 const H = 3_600_000
 const M = 60_000
 const S = 1000
 const D = 86_400_000
+// 日時の範囲の両端 (DESIGN「値の範囲」)
+const MIN = -62_135_596_800_000
+const MAX = 8.64e15 - D
+const UTC = { now: NOW, offset: 'Z' }
 
 describe('日時の出力', () => {
   test('RFC 3339 の形。オフセットが 0 なら Z', () => {
@@ -36,7 +38,7 @@ describe('日時の出力', () => {
   test('秒まであるオフセットは ±HH:MM:SS で出力し、そのまま解釈し直せる', () => {
     const s = formatTimestamp(0, '+091859')
     expect(s).toBe('1970-01-01T09:18:59+09:18:59')
-    expect(newParserContext({ now: NOW, offset: 'Z' }).parseTimestamp(s)).toBe(0)
+    expect(parseTimestamp(s, UTC)).toBe(0)
   })
 
   test('小数秒は最短の形 (小数秒が 0 なら小数部を付けない)', () => {
@@ -44,29 +46,38 @@ describe('日時の出力', () => {
     expect(formatTimestamp(500, 'Z')).toBe('1970-01-01T00:00:00.5Z')
     expect(formatTimestamp(250, 'Z')).toBe('1970-01-01T00:00:00.25Z')
     expect(formatTimestamp(125, 'Z')).toBe('1970-01-01T00:00:00.125Z')
+    // 絶対値が 10^-6 未満の値は String で指数表記 (1e-7) になるので、小数の形に展開する
     expect(formatTimestamp(0.0000001, 'Z')).toBe('1970-01-01T00:00:00.0000000001Z')
     expect(formatTimestamp(-0.5, 'Z')).toBe('1969-12-31T23:59:59.9995Z')
   })
 
-  test('年は 4 桁でゼロ埋めし、10000 以上は桁を増やす', () => {
-    expect(formatTimestamp(-62_135_596_800_000, 'Z')).toBe('0001-01-01T00:00:00Z')
-    expect(formatTimestamp(-62_135_596_800_000, '-01:00')).toBe('0000-12-31T23:00:00-01:00')
-    expect(formatTimestamp(-62_135_596_800_000, '-23:59:59')).toBe('0000-12-31T00:00:01-23:59:59')
-    expect(formatTimestamp(253_402_300_800_000, 'Z')).toBe('10000-01-01T00:00:00Z')
-    expect(formatTimestamp(8.64e15, 'Z')).toBe('275760-09-13T00:00:00Z')
+  test('オフセットの ms は整数部にだけ足す (先に足すと 100.2 の小数部が 0.20000000018626451 に変わる)', () => {
+    expect(formatTimestamp(100.2, '-01:00')).toBe('1969-12-31T23:00:00.1002-01:00')
+    expect(formatTimestamp(1_767_225_600_000.25, '+09:18:59')).toBe('2026-01-01T09:18:59.00025+09:18:59')
   })
 
-  test('範囲の両端は、どのオフセットで出力しても解釈し直せる', () => {
-    const p = newParserContext({ now: NOW, offset: 'Z' })
-    for (const v of [-62_135_596_800_000, 8.64e15]) {
+  test('年は 4 桁でゼロ埋めし、10000 以上は桁を増やす', () => {
+    expect(formatTimestamp(MIN, 'Z')).toBe('0001-01-01T00:00:00Z')
+    expect(formatTimestamp(MIN, '-01:00')).toBe('0000-12-31T23:00:00-01:00')
+    expect(formatTimestamp(253_402_300_800_000, 'Z')).toBe('10000-01-01T00:00:00Z')
+    expect(formatTimestamp(MAX, 'Z')).toBe('275760-09-12T00:00:00Z')
+  })
+
+  // 下限 0001 年は最小オフセット (-23:59:59) で出力しても年が 0 以上に収まり、上限は最大オフセット (+23:59:59) を
+  // 足しても Date の範囲に収まる (DESIGN「値の範囲」)。どちらも出力した文字列をそのまま解釈し直せる
+  test('範囲の両端に ±23:59:59 を付けた出力と解釈', () => {
+    expect(formatTimestamp(MIN, '-23:59:59')).toBe('0000-12-31T00:00:01-23:59:59')
+    expect(formatTimestamp(MAX, '+23:59:59')).toBe('275760-09-12T23:59:59+23:59:59')
+    expect(parseTimestamp('0000-12-31T00:00:01-23:59:59', UTC)).toBe(MIN)
+    expect(parseTimestamp('275760-09-12T23:59:59+23:59:59', UTC)).toBe(MAX)
+    for (const v of [MIN, MAX]) {
       for (const off of ['-23:59:59', '+23:59:59', 'Z', '-01:00']) {
-        expect(p.parseTimestamp(formatTimestamp(v, off))).toBe(v)
+        expect(parseTimestamp(formatTimestamp(v, off), UTC)).toBe(v)
       }
     }
   })
 
   test('出力した日時を解釈し直すと同じ値になる (無作為の値)', () => {
-    const p = newParserContext({ now: NOW, offset: 'Z' })
     let seed = 12345
     const rand = () => {
       seed = (seed * 1103515245 + 12345) % 2147483648
@@ -74,20 +85,20 @@ describe('日時の出力', () => {
     }
     const offsets = ['Z', '+09:00', '-08:00', '+05:45', '+09:18:59', '-23:59:59']
     for (let i = 0; i < 2000; i++) {
-      const v = -62_135_596_800_000 + rand() * (8.64e15 + 62_135_596_800_000)
+      const v = MIN + rand() * (MAX - MIN)
       const vv = i % 3 === 0 ? Math.round(v) : i % 3 === 1 ? Math.round(v) + rand() : v
+      if (vv > MAX) continue
       const off = offsets[i % offsets.length] ?? 'Z'
-      expect(p.parseTimestamp(formatTimestamp(vv, off))).toBe(vv)
+      expect(parseTimestamp(formatTimestamp(vv, off), UTC)).toBe(vv)
     }
   })
 
   test('offset を省略すると、呼び出した時点のローカルのオフセット', () => {
-    const off = formatOffsetSeconds(localOffsetSecondsAt(Date.now()))
-    expect(formatTimestamp(0)).toBe(formatTimestamp(0, off))
+    expect(formatTimestamp(0)).toBe(formatTimestamp(0, formatOffset(localOffset())))
   })
 
-  test('不正な値と不正な offset は RangeError', () => {
-    for (const v of [Number.NaN, Number.POSITIVE_INFINITY, 8.64e15 + 1, -62_135_596_800_001]) {
+  test('不正な値と不正な offset は RangeError (呼び出し側プログラムの誤り)', () => {
+    for (const v of [Number.NaN, Number.POSITIVE_INFINITY, MAX + 1, MIN - 1]) {
       expect(() => formatTimestamp(v, 'Z')).toThrow(RangeError)
     }
     for (const off of ['+9', '+24:00', '+09:60', 'UTC', '09:00', '']) {
@@ -137,6 +148,18 @@ describe('期間の表示', () => {
     expect(f(1.005, { minUnit: 'ms', maxUnit: 'ms', digits: 2, roundingMode: 'halfExpand' })).toBe('1.01ms')
     expect(f(1.005, { minUnit: 'ms', maxUnits: 1, digits: 2, roundingMode: 'halfExpand' })).toBe('1.01ms')
     expect(f(1.005, { minUnit: 'ms', digits: 2, roundingMode: 'halfExpand' })).toBe('0s1.01ms')
+  })
+
+  // DESIGN「出力」: 筆算と丸めの判定には、ms の整数部の余りだけでなく 1 ms 未満の小数部の数字列も続けて使う
+  test('1 ms 未満の桁も筆算と丸めの判定に使う', () => {
+    expect(f(0.5, { maxUnits: 1, minUnit: 's', digits: 4 })).toBe('0.0005s')
+    expect(f(1.5, { maxUnits: 1, minUnit: 's', digits: 3, roundingMode: 'halfEven' })).toBe('0.002s')
+    expect(f(2.5, { maxUnits: 1, minUnit: 's', digits: 3, roundingMode: 'halfEven' })).toBe('0.002s')
+    // ちょうど半分かどうかは、残りの桁が全部 0 かどうかまで見る (500.0000001 ms は半分より大きい)
+    expect(f(500.0000001, { maxUnits: 1, minUnit: 's', roundingMode: 'halfEven' })).toBe('1s')
+    expect(f(500, { maxUnits: 1, minUnit: 's', roundingMode: 'halfEven' })).toBe('0s')
+    expect(f(499.9999999, { maxUnits: 1, minUnit: 's', roundingMode: 'halfExpand' })).toBe('0s')
+    expect(f(1 / 3, { maxUnits: 1, minUnit: 's', digits: 7 })).toBe('0.0003333s')
   })
 
   test('例 (桁埋め)', () => {
@@ -212,6 +235,10 @@ describe('期間の表示', () => {
     expect(f(0.0000015, { minUnit: 'ns', maxUnit: 'ns', digits: 1 })).toBe('1.5ns')
   })
 
+  test('最大の単位が小さい単位なら、個数が 2^53 を超えても桁を落とさない', () => {
+    expect(f(Number.MAX_SAFE_INTEGER, { maxUnits: 1, maxUnit: 'ns' })).toBe('9007199254740991000000ns')
+  })
+
   test('繰り上がりで最大の単位が 1 つ上がる (60m → 1h、24h → 1d)', () => {
     expect(f(23 * H + 59 * M + 59.9 * S, { roundingMode: 'halfExpand', maxUnits: 3 })).toBe('1d0h0m')
     expect(f(6 * D + 23 * H + 59 * M + 59.9 * S, { roundingMode: 'expand', maxUnit: 'w', maxUnits: 1 })).toBe('1w')
@@ -256,6 +283,16 @@ describe('正規化', () => {
     expect(normalizeDuration('1d1h1m1s1ms1us1ns')).toBe('1d1h1m1s1ms1us1ns')
   })
 
+  test('stringifyDuration は値を再解釈できる形にする (不正な値は RangeError)', () => {
+    expect(stringifyDuration(5_400_000)).toBe('1h30m')
+    expect(stringifyDuration(-5_400_000)).toBe('0s-1h30m')
+    expect(stringifyDuration(0)).toBe('0s')
+    expect(stringifyDuration(-0)).toBe('0s')
+    expect(stringifyDuration(5e-7)).toBe('0.5ns') // 指数表記 (5e-7) も展開する
+    expect(stringifyDuration(Number.MAX_SAFE_INTEGER)).toBe('104249991d8h59m991ms')
+    for (const v of [Number.NaN, Number.NEGATIVE_INFINITY, 2 ** 53]) expect(() => stringifyDuration(v)).toThrow(RangeError)
+  })
+
   test('期間: 正規化した文字列を解釈し直すと同じ値', () => {
     for (const s of ['1500us', '0.4ns0.4ns', '0h-1h30m', '1.2005us', '0.1ms0.2ms', '12345678.9ms', '0s-0.0001ns', '9007199254740991ms']) {
       expect(parseDuration(normalizeDuration(s))).toBe(parseDuration(s))
@@ -265,31 +302,31 @@ describe('正規化', () => {
   test('日時: 仕様「日時の出力」の形。相対表記は now で解決し、コンテキストのオフセットで出力する', () => {
     expect(normalizeTimestamp('now/D', { now: NOW, offset: '+09:00' })).toBe('2026-12-01T00:00:00+09:00')
     expect(normalizeTimestamp('2026-01-01T10:00Z', { now: NOW, offset: '-0800' })).toBe('2026-01-01T02:00:00-08:00')
-    expectError(normalizeTimestampSafe('x', { now: NOW, offset: 'Z' }), 'syntax')
-    expectError(normalizeTimestampSafe('now', { now: NOW, offset: 'x' }), 'invalid_context')
+    expectError(() => normalizeTimestamp('x', UTC), 'syntax')
+    expectError(() => normalizeTimestamp('now', { now: NOW, offset: 'x' }), 'invalid_context')
   })
 
   test('区間: 仕様「区間の出力」の形。定義域があれば共通部分', () => {
-    expect(normalizeTimeRange('1h..', { now: NOW, offset: 'Z' })).toBe('2026-11-30T14:20:45.5Z..')
-    expect(normalizeTimeRange('1h..', { now: NOW, offset: 'Z', max: 'now' })).toBe('2026-11-30T14:20:45.5Z..2026-11-30T15:20:45.5Z')
-    expect(normalizeTimeRange('..', { now: NOW, offset: 'Z' })).toBe('..')
-    expectError(normalizeTimeRangeSafe('1h..2h', { now: NOW, offset: 'Z' }), 'range_without_anchor')
-    expectError(normalizeDurationSafe('-1h'), 'syntax')
+    expect(normalizeTimeRange('1h..', UTC)).toBe('2026-11-30T14:20:45.5Z..')
+    expect(normalizeTimeRange('1h..', { ...UTC, max: 'now' })).toBe('2026-11-30T14:20:45.5Z..2026-11-30T15:20:45.5Z')
+    expect(normalizeTimeRange('..', UTC)).toBe('..')
+    expectError(() => normalizeTimeRange('1h..2h', UTC), 'range_without_anchor')
+    expectError(() => normalizeDuration('-1h'), 'syntax')
   })
 
-  test('区間: Safe 版は init の誤りも Result で返す', () => {
-    expectError(normalizeTimeRangeSafe('..', { now: Number.POSITIVE_INFINITY, offset: 'Z' }), 'invalid_number')
-    expectError(normalizeTimeRangeSafe('..', { now: NOW, offset: 'x' }), 'invalid_context')
-    expectError(normalizeTimeRangeSafe('..', { now: NOW, offset: 'Z', min: 'x' }), 'invalid_context')
+  test('区間: コンテキストの誤りは invalid_context', () => {
+    const normalize = safe(normalizeTimeRange)
+    expectFailed(normalize('..', { now: Number.POSITIVE_INFINITY, offset: 'Z' }), 'invalid_context')
+    expectFailed(normalize('..', { now: NOW, offset: 'x' }), 'invalid_context')
+    expectFailed(normalize('..', { now: NOW, offset: 'Z', min: 'x' }), 'invalid_context')
   })
 
   test('日時を正規化した文字列を解釈し直すと同じ値', () => {
-    const init = { now: NOW, offset: '+05:45' }
+    const c = { now: NOW, offset: '+05:45' }
     for (const s of ['now', '-0.5ms', '2026-01-01T00:00:59.9995Z', '@0.0000000019s', '12/3T25:00', 'now/M+1M-1D']) {
-      const n = normalizeTimestamp(s, init)
-      expect(normalizeTimestamp(n, init)).toBe(n)
-      const p = newParserContext(init)
-      expect(p.parseTimestamp(n)).toBe(p.parseTimestamp(s))
+      const n = normalizeTimestamp(s, c)
+      expect(normalizeTimestamp(n, c)).toBe(n)
+      expect(parseTimestamp(n, c)).toBe(parseTimestamp(s, c))
     }
   })
 })

@@ -1,15 +1,14 @@
 {
-  "name": "@kawaz/timeform",
+  "name": "timeform",
   "version": "0.0.0",
   "description": "timeform: short strings for datetimes, durations and ranges, resolved to a single value",
   "license": "MIT",
   "author": "Yoshiaki Kawazu (@kawaz)",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./ms": "./src/ms/index.ts",
-    "./temporal": "./src/temporal/index.ts"
+    ".": "./src/index.ts"
   },
+  "sideEffects": false,
   "files": ["src"],
   "scripts": {
     "test": "bun test",
