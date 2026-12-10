@@ -167,13 +167,16 @@ parseTimeRangeFromEnds('/D', '1h')
 ```ts
 type Context = {
   now?: string | number | Date // string は日時の式 ('-1d'、'now+1Y')、number は epoch ms。省略時は現在時刻
-  offset?: string              // 'Z'、'+09:00'、'+0900'、'-05:30:00' など。省略時はローカルオフセット
+  offset?: string              // 'Z'、'+09:00'、'+0900'、'-05:30:00' など。省略時は tz から決まり、tz も無ければローカルオフセット
+  tz?: string | null           // 計算に使った時計。固定のオフセットかタイムゾーン名 ('Europe/Berlin')。null は実行環境の時計
   min?: string | number | Date // 定義域の下端。string は端点の式 ('30d'、'now/D')
   max?: string | number | Date // 定義域の上端
 }
 ```
 
 各プロパティは `undefined` を渡すと省略と同じ扱いです。空文字列は省略にならず、エラー（`invalid_context`）になります。
+
+`tz` にタイムゾーン名を渡すと、`offset` を省略した場合はコンテキストを作る時点のその名前のオフセットを使い、`offset` を書いた場合は `now` の時点のその名前のオフセットと照合して、違えば `invalid_context` になります。`tz: null` で `offset` を書いた場合は、`now` の時点の実行環境のオフセットと照合します。名前のオフセットは実行環境の `Intl` で調べ、調べられない名前（綴りの誤りなど）で `offset` が無ければ `invalid_context` です。どの場合も計算は 1 つの固定のオフセットで行い、夏時間の規則は使いません。`resolveContext` の結果は `tz` を持ちません。
 
 ### `now` とオフセットを固定する (`resolveContext`)
 
@@ -235,7 +238,7 @@ const range = parseTimeRange(process.argv[2] ?? '1h..', rc)
 TIMEFORM_CONTEXT='now=2026-11-30T15:20:45+09:00,offset=+09:00,tz=+09:00,min=,max=now' mycmd '-1D/D..'
 ```
 
-一部のキーだけ指定した場合（例: `TIMEFORM_CONTEXT=offset=Z`）、書かなかったキーには既定値が残ります。文字列を直接読む `parseContextString(s, base)` もあります。書式の詳細は仕様の「コンテキスト文字列」を参照してください。
+一部のキーだけ指定した場合（例: `TIMEFORM_CONTEXT=max=now`）、書かなかったキーには既定値が残ります（`offset` と `tz` は 1 組で扱い、どちらかを書くと既定の `offset` と `tz` はどちらも引き継ぎません）。文字列を直接読む `parseContextString(s, base)` もあります。書式の詳細は仕様の「コンテキスト文字列」を参照してください。
 
 ## 出力と正規化
 

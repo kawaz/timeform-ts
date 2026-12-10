@@ -168,16 +168,22 @@ function explainReason(e: TimeformError): string {
       return 'The context offset must be one of Z, ±HH:MM, ±HHMM, ±HH:MM:SS or ±HHMMSS (hours 00-23, minutes and seconds 00-59).'
     case 'invalid_context_value':
       return 'A context timestamp value must be a finite epoch ms number or a valid Date from 0001-01-01T00:00:00Z to 275760-09-12T00:00:00Z.'
+    case 'invalid_context_tz':
+      return 'The context tz must be a fixed offset or a time zone name. An empty string is not allowed: use null for the default clock of the runtime, or undefined to leave it out.'
+    case 'context_tz_name_mismatch':
+      return 'The context offset differs from the offset of the time zone name tz at now. Write the offset of that time zone at now, or leave offset out to use the offset of tz.'
+    case 'context_local_offset_mismatch':
+      return 'The context tz is null (the default clock of the runtime), but offset differs from the offset of the runtime time zone at now. Write the offset of the runtime at now, or leave offset out.'
     case 'context_tz_mismatch':
-      return 'tz in the context string is a fixed offset that differs from offset. Write the same offset in both (e.g. offset=+09:00,tz=+09:00), or leave offset empty to use the offset of tz.'
+      return 'The context tz is a fixed offset that differs from offset. Write the same offset in both (e.g. offset=+09:00,tz=+09:00), or leave offset out to use the offset of tz.'
     case 'context_tz_without_offset':
-      return 'tz in the context string is a time zone name, but offset is not given. This implementation does not look up the offset of a time zone name, so write offset as well (e.g. offset=+09:00,tz=Asia/Tokyo).'
+      return 'The context tz is a time zone name whose offset cannot be looked up (the runtime has no time zone data, or the name is unknown), and offset is not given. Check the spelling of the name, or write offset as well (e.g. offset=+09:00,tz=Asia/Tokyo).'
   }
 }
 
 // 原因と対処法の文。コンテキストの式の誤りには、どの値の誤りかを前に付ける
 export function explainError(e: TimeformError): string {
   const text = explainReason(e)
-  if (e.kind !== 'invalid_context' || e.reason === 'context_tz_mismatch' || e.reason === 'context_tz_without_offset') return text
+  if (e.kind !== 'invalid_context') return text
   return `Invalid context value '${e.input}': ${text}`
 }

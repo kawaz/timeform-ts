@@ -41,3 +41,40 @@ export function offsetArg(text: string): number {
   if (off === undefined) throw new RangeError(`Invalid offset: ${text}`)
   return off
 }
+
+// タイムゾーン名 tz (undefined なら実行環境のタイムゾーン) の時点 t (epoch ms) のオフセット (秒)。
+// Intl.DateTimeFormat の数値の parts から壁時計の時刻を組み立て、瞬間との差を取る (オフセットの文字列はロケールや
+// CLDR の版で形が変わるので読まない)。秒まであるオフセット (地方平均時の +09:18:59 など) も秒まで得られる。
+// 調べられない場合 (実行環境に Intl が無い、名前がタイムゾーンのデータベースに無い) は undefined
+export function zoneOffsetAt(tz: string | undefined, t: number): number | undefined {
+  if (typeof Intl === 'undefined' || typeof Intl.DateTimeFormat !== 'function') return undefined
+  let parts: Intl.DateTimeFormatPart[]
+  const sec = Math.floor(t / 1000) * 1000
+  try {
+    const f = new Intl.DateTimeFormat('en-US', {
+      ...(tz === undefined ? {} : { timeZone: tz }),
+      hourCycle: 'h23',
+      era: 'short',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    })
+    parts = f.formatToParts(sec)
+  } catch (e) {
+    // 知らない名前は RangeError
+    if (e instanceof RangeError) return undefined
+    throw e
+  }
+  const p: Record<string, string> = {}
+  for (const x of parts) if (x.type !== 'literal') p[x.type] = x.value
+  // 年 0 以前は era が BC で返る (年 1 BC が年 0)
+  const year = Number(p['year'])
+  const d = new Date(0)
+  d.setUTCFullYear(p['era'] === 'BC' ? 1 - year : year, Number(p['month']) - 1, Number(p['day']))
+  d.setUTCHours(Number(p['hour']), Number(p['minute']), Number(p['second']), 0)
+  const off = (d.getTime() - sec) / 1000
+  return Number.isFinite(off) ? off + 0 : undefined
+}

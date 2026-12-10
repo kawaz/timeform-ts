@@ -114,13 +114,12 @@ describe('parseContextString: コンテキスト文字列の分け方', () => {
 
   test('仕様の例を読む (now・min・max は式の文字列のまま)', () => {
     const c = parseContextString('now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=+09:00,min=,max=now')
-    expect(c).toEqual({ now: '2026-12-01T07:27:32.128+09:00', offset: '+09:00', min: undefined, max: 'now' })
+    expect(c).toEqual({ now: '2026-12-01T07:27:32.128+09:00', offset: '+09:00', tz: '+09:00', min: undefined, max: 'now' })
     expect(z(resolveContext(c).now)).toBe('2026-11-30T22:27:32.128Z')
   })
 
-  // 固定のオフセットとして読めない tz はタイムゾーン名として扱い、offset があれば offset を使う (仕様「読み込み」の表)
   test('直後にキーと = が続かない , は値の一部 (tz=EST5EDT,M3.2.0,M11.1.0 は 1 つの要素)', () => {
-    expect(parseContextString('offset=-05:00,tz=EST5EDT,M3.2.0,M11.1.0,max=now')).toEqual({ offset: '-05:00', max: 'now' })
+    expect(parseContextString('offset=-05:00,tz=EST5EDT,M3.2.0,M11.1.0,max=now')).toEqual({ offset: '-05:00', tz: 'EST5EDT,M3.2.0,M11.1.0', max: 'now' })
   })
 
   test('値は最初の = で分ける (角括弧の注記の中の = を含められる)', () => {
@@ -154,78 +153,127 @@ describe('parseContextString: コンテキスト文字列の分け方', () => {
     expect(parseContextString('offset=', base).offset).toBeUndefined()
   })
 
-  // 仕様「キーと上書きの規則」: offset と tz は 1 組の設定として上書きし、文字列にどちらか一方でもあれば、
-  // 書いていない方は空として扱い既定の定義から引き継がない (tz= だけでも 1 組の上書きが起きる)
-  test('offset と tz は 1 組の設定として上書きする (どちらか一方を書けば base の offset を引き継がない)', () => {
-    expect(parseContextString('offset=+09:00', base).offset).toBe('+09:00')
-    expect(parseContextString('tz=', base).offset).toBeUndefined()
-    expect(parseContextString('offset=', base).offset).toBeUndefined()
-    expect(parseContextString('tz=+09:00', base).offset).toBe('+09:00')
-    expect(parseContextString('now=', base).offset).toBe('+01:00')
-  })
-
   test('空の文字列は base をそのまま使う', () => {
     expect(parseContextString('', base)).toEqual(base)
     expect(parseContextString('')).toEqual({})
   })
 
-  // 仕様「読み込み」の tz × offset の表。tz は計算に使った時計 (固定のオフセットかタイムゾーン名)
-  describe('tz と offset の組 (仕様「読み込み」の表)', () => {
-    test('tz が固定のオフセット: offset があれば照合して offset を使い (書き方が違っても同じオフセットなら一致)、無ければ tz のオフセット', () => {
-      expect(parseContextString('offset=+09:00,tz=+09:00').offset).toBe('+09:00')
-      expect(parseContextString('offset=Z,tz=+00:00').offset).toBe('Z')
-      expect(parseContextString('offset=+0900,tz=+09:00:00').offset).toBe('+0900')
-      expect(parseContextString('tz=+09:18:59').offset).toBe('+09:18:59')
-      expect(parseContextString('offset=,tz=-05:00').offset).toBe('-05:00')
-      expect(parseContextString('tz=z').offset).toBe('z')
-    })
+  // 仕様「キーと上書きの規則」: キーは「値がある」「null (値を空文字で書いた)」「キーが無い」の 3 つの状態を区別して読む。
+  // parseContextString は解析だけをして、状態を Context に写す (tz の null は null、offset の null は undefined)。
+  // offset と tz は 1 組の設定で、どちらか一方でも書かれていれば (値でも null でも)、base の offset と tz はどちらも引き継がない
+  test('offset と tz のキーの状態を Context に写す (1 組の設定として上書きする)', () => {
+    const b: Context = { offset: '+05:00', tz: 'Asia/Karachi' }
+    expect(parseContextString('offset=+09:00', b)).toEqual({ offset: '+09:00', tz: undefined })
+    expect(parseContextString('tz=+09:00', b)).toEqual({ offset: undefined, tz: '+09:00' })
+    expect(parseContextString('tz=', b)).toEqual({ offset: undefined, tz: null })
+    expect(parseContextString('offset=', b)).toEqual({ offset: undefined, tz: undefined })
+    expect(parseContextString('offset=,tz=', b)).toEqual({ offset: undefined, tz: null })
+    // どちらのキーも無ければ base の offset と tz を引き継ぐ
+    expect(parseContextString('now=', b)).toEqual({ ...b, now: undefined })
+    // 最後に書かれた offset と最後に書かれた tz を組として読む (offset だけを書き足すと、前に書かれた tz が残る)
+    expect(parseContextString('offset=+09:00,tz=+09:00,offset=+01:00')).toEqual({ offset: '+01:00', tz: '+09:00' })
+    expect(parseContextString('offset=+09:00,tz=+09:00,offset=')).toEqual({ offset: undefined, tz: '+09:00' })
+    // 解析では値を検査しない (検査と時計の決定は resolveContext)
+    expect(parseContextString('offset=+25:00,tz=+25:00')).toEqual({ offset: '+25:00', tz: '+25:00' })
+  })
+})
 
-    test('tz が固定のオフセットで offset と違えば invalid_context (input は文字列全体、index は tz の値の位置)', () => {
-      const s = 'offset=+01:00,tz=+02:00'
-      const e = expectFailed(safe(parseContextString)(s), 'invalid_context', 17)
-      expect(e.input).toBe(s)
-      expect(e.reason).toBe('context_tz_mismatch')
-      // 仕様「キーと上書きの規則」: offset だけを書くと前に書かれた tz が残り、値が食い違えばエラー。,offset= (空) なら tz のオフセット
-      expectFailed(safe(parseContextString)('offset=+09:00,tz=+09:00,offset=+01:00'), 'invalid_context')
-      expect(parseContextString('offset=+09:00,tz=+09:00,offset=').offset).toBe('+09:00')
-      // 時計を変えるときは両方を書く。ローカルのオフセットに戻すなら ,offset=,tz=
-      expect(parseContextString('offset=+09:00,tz=+09:00,offset=+01:00,tz=+01:00').offset).toBe('+01:00')
-      expect(parseContextString('offset=+09:00,tz=+09:00,offset=,tz=', base).offset).toBeUndefined()
-    })
+// 仕様「読み込み」の「時計の決め方」の表 (tz 4 行 × offset 3 列)。
+// 名前のオフセットを調べられるかは実行環境で決まる。JS は Intl でタイムゾーンのデータベースを引けるので、データベースにある名前は調べる。
+// 調べられない場合は、Intl が知らない名前 (綴りの誤り、POSIX の TZ の書式) で確かめる (Intl が無い実行環境は local.test.ts)。
+// tz が null の照合 (実行環境のタイムゾーンとの照合) と既定の時計は実行環境で変わるので、ここでは既定の時計になることだけを確かめ、
+// 照合は local.test.ts で TZ を指定した別プロセスで確かめる
+describe('時計の決め方 (仕様「読み込み」の表)', () => {
+  // now は 2026-11-30 (冬)。Europe/Berlin は +01:00
+  const base: Context = { now: NOW, offset: '+05:00', tz: '+05:00' }
+  const LOCAL = resolveContext({ now: NOW }).offset
+  const clock = (s: string) => resolveContext(parseContextString(`now=2026-11-30T15:20:45.5Z,${s}`, base)).offset
+  const fails = (s: string) => expectError(() => clock(s), 'invalid_context', 0)
 
-    // 仕様「読み込み」: + か - で始まる tz の値と Z / z は固定のオフセットとして読み、オフセットとして正しくなければ invalid_context
-    test('+ か - で始まる tz がオフセットとして正しくなければ、offset があっても invalid_context', () => {
-      const s = 'offset=+09:00,tz=+25:00'
-      const e = expectFailed(safe(parseContextString)(s), 'invalid_context', 17)
-      expect(e.input).toBe(s)
-      expect(e.reason).toBe('invalid_context_offset')
-      expectFailed(safe(parseContextString)('tz=+25:00'), 'invalid_context', 3)
-      expectFailed(safe(parseContextString)('offset=Z,tz=-0900x'), 'invalid_context', 12)
-    })
+  test.each([
+    // tz が固定のオフセット: offset に値があれば照合して offset を使い、null かキーが無ければ tz のオフセット
+    ['固定 × 値 (一致。書き方が違っても同じオフセット)', 'offset=Z,tz=+00:00', 'Z'],
+    ['固定 × null', 'offset=,tz=-05:00', '-05:00'],
+    ['固定 × キーが無い', 'tz=+09:18:59', '+09:18:59'],
+    // tz がタイムゾーン名 (調べられる): offset に値があれば now の時点の名前のオフセットと照合して offset を使う。
+    // null かキーが無ければ、作成時点 (実際の現在時刻) の名前のオフセット (夏時間の無い Asia/Tokyo で確かめる)
+    ['名前 (調べられる) × 値 (一致)', 'offset=+01:00,tz=Europe/Berlin', '+01:00'],
+    ['名前 (調べられる) × null', 'offset=,tz=Asia/Tokyo', '+09:00'],
+    ['名前 (調べられる) × キーが無い', 'tz=Asia/Tokyo', '+09:00'],
+    // tz がタイムゾーン名 (調べられない): offset に値があれば照合せずに使う
+    ['名前 (調べられない: 綴りの誤り) × 値', 'offset=+05:30,tz=Europe/Berlinx', '+05:30'],
+    ['名前 (調べられない: POSIX の TZ の書式) × 値', 'offset=-05:00,tz=EST5EDT,M3.2.0,M11.1.0', '-05:00'],
+    // tz がキーが無い: offset に値があればその固定のオフセットが時計
+    ['キーが無い × 値', 'offset=+01:00', '+01:00'],
+  ])('%s: %s → %s', (_, s, expected) => {
+    expect(clock(s)).toBe(expected)
+  })
 
-    test('tz がタイムゾーン名: 規則は使わず offset で計算する。offset が無ければ invalid_context (この実装は名前のオフセットを調べない)', () => {
-      expect(parseContextString('offset=+01:00,tz=Europe/Berlin').offset).toBe('+01:00')
-      // 名前のオフセットを調べないので、名前と食い違う offset もそのまま使う
-      expect(parseContextString('offset=+05:00,tz=Europe/Berlin').offset).toBe('+05:00')
-      // 固定のオフセットとして読めない値 (POSIX の TZ の書式、綴りの誤り) もタイムゾーン名として扱う
-      expect(parseContextString('offset=Z,tz=!!not a zone [x]').offset).toBe('Z')
-      const s = 'now=2026-11-30T15:20:45.5Z,tz=Europe/Berlin'
-      const e = expectFailed(safe(parseContextString)(s), 'invalid_context', 30)
-      expect(e.input).toBe(s)
-      expect(e.reason).toBe('context_tz_without_offset')
-      expectFailed(safe(parseContextString)('offset=,tz=Asia/Tokyo'), 'invalid_context')
-    })
+  test('既定の時計になるます目: tz が null × offset が null かキーが無い、tz のキーが無い × offset が null', () => {
+    expect(clock('offset=,tz=')).toBe(LOCAL)
+    expect(clock('tz=')).toBe(LOCAL)
+    expect(clock('offset=')).toBe(LOCAL)
+  })
 
-    test('tz が空か無ければ offset を使い、offset も無ければ省略 (実行環境のローカルのオフセット)', () => {
-      expect(parseContextString('offset=+01:00,tz=').offset).toBe('+01:00')
-      expect(parseContextString('offset=+01:00').offset).toBe('+01:00')
-      expect(parseContextString('offset=,tz=', base).offset).toBeUndefined()
-    })
+  test('tz と offset のキーがどちらも無ければ、既定の定義 (base) の時計を引き継ぐ', () => {
+    expect(clock('max=now')).toBe('+05:00')
+    expect(resolveContext(parseContextString('', { now: NOW, tz: 'Asia/Tokyo' })).offset).toBe('+09:00')
+  })
 
-    test('offset の形の誤りは照合せず、resolveContext が invalid_context にする', () => {
-      expect(parseContextString('offset=+25:00,tz=+09:00,now=now+x')).toEqual({ offset: '+25:00', now: 'now+x' })
-      expectError(() => resolveContext(parseContextString('offset=+25:00,tz=+09:00')), 'invalid_context', 0)
-    })
+  test('固定のオフセットの tz が offset と違えば context_tz_mismatch (input は tz の値)', () => {
+    const e = fails('offset=+01:00,tz=+02:00')
+    expect(e.reason).toBe('context_tz_mismatch')
+    expect(e.input).toBe('+02:00')
+    // 仕様「キーと上書きの規則」: offset だけを書き足すと、前に書かれた tz が残る。値が食い違えば誤り、,offset= (null) なら tz のオフセット
+    expect(fails('offset=+09:00,tz=+09:00,offset=+01:00').reason).toBe('context_tz_mismatch')
+    expect(clock('offset=+09:00,tz=+09:00,offset=')).toBe('+09:00')
+    // 時計を変えるときは両方を書く。既定の時計に戻すなら ,offset=,tz=
+    expect(clock('offset=+09:00,tz=+09:00,offset=+01:00,tz=+01:00')).toBe('+01:00')
+    expect(clock('offset=+09:00,tz=+09:00,offset=,tz=')).toBe(LOCAL)
+  })
+
+  test('+ か - で始まる tz と Z / z は固定のオフセットとして読み、オフセットとして正しくなければ offset があっても invalid_context', () => {
+    for (const s of ['offset=+09:00,tz=+25:00', 'tz=+25:00', 'offset=Z,tz=-0900x']) expect(fails(s).reason).toBe('invalid_context_offset')
+    expect(clock('tz=z')).toBe('Z')
+  })
+
+  test('名前のオフセットを調べられ、now の時点の名前のオフセットと offset が違えば context_tz_name_mismatch (input は tz の値)', () => {
+    const e = fails('offset=+02:00,tz=Europe/Berlin')
+    expect(e.reason).toBe('context_tz_name_mismatch')
+    expect(e.input).toBe('Europe/Berlin')
+  })
+
+  test('名前のオフセットを調べられず、offset に値が無ければ context_tz_without_offset (使うオフセットが決まらない)', () => {
+    for (const s of ['offset=,tz=Europe/Berlinx', 'tz=Europe/Berlinx', 'tz=EST5EDT,M3.2.0,M11.1.0']) {
+      expect(fails(s).reason).toBe('context_tz_without_offset')
+    }
+  })
+
+  // 照合は確定した now の時点で行う。Europe/Berlin は冬 +01:00、夏 +02:00
+  test('名前の照合は now で結果が変わる (Europe/Berlin)', () => {
+    const at = (now: string, offset: string) => safe(resolveContext)({ now, offset, tz: 'Europe/Berlin' })
+    expect(at('2026-01-15T12:00Z', '+01:00').ok).toBe(true)
+    expectFailed(at('2026-01-15T12:00Z', '+02:00'), 'invalid_context')
+    expect(at('2026-07-15T12:00Z', '+02:00').ok).toBe(true)
+    expectFailed(at('2026-07-15T12:00Z', '+01:00'), 'invalid_context')
+    // now の式は確定したオフセットで解決してから照合する (+02:00 での 2026-03-29 00:00 はまだ冬時間 = +01:00 なので誤り)
+    expectFailed(at('2026-03-29', '+02:00'), 'invalid_context')
+    expect(at('2026-03-29T12:00', '+02:00').ok).toBe(true)
+  })
+
+  test('解決したコンテキストは tz を持たないので、{ ...resolved, now } で夏時間をまたぐ now に差し替えても照合の誤りにならない', () => {
+    const rc = resolveContext({ now: '2026-01-15T12:00Z', offset: '+01:00', tz: 'Europe/Berlin' })
+    expect(rc).toEqual({ now: Date.parse('2026-01-15T12:00Z'), offset: '+01:00' })
+    const summer = { ...rc, now: Date.parse('2026-07-15T12:00Z') }
+    expect(resolveContext(summer)).toEqual({ now: Date.parse('2026-07-15T12:00Z'), offset: '+01:00' })
+    expect(formatContextString(summer)).toBe('now=2026-07-15T13:00:00+01:00,offset=+01:00,tz=+01:00,min=,max=')
+  })
+
+  test('Context の tz の空文字列は invalid_context (既定の時計は null、省略は undefined)', () => {
+    const e = expectError(() => resolveContext({ now: NOW, tz: '' }), 'invalid_context', 0)
+    expect(e.reason).toBe('invalid_context_tz')
+    expect(resolveContext({ now: NOW, tz: null }).offset).toBe(LOCAL)
+    expect(resolveContext({ now: NOW, tz: undefined }).offset).toBe(LOCAL)
   })
 })
 
@@ -346,8 +394,9 @@ describe('readContextEnv', () => {
     }
   })
 
-  test('tz と offset の食い違いは読む時に invalid_context。offset の形の誤りは resolveContext で分かる', () => {
-    expectFailed(safe(readContextEnv)({}, { TIMEFORM_CONTEXT: 'offset=Z,tz=+09:00' }), 'invalid_context')
+  test('読む時は解析だけで、tz と offset の食い違いや offset の形の誤りは resolveContext で分かる', () => {
+    expect(readContextEnv({}, { TIMEFORM_CONTEXT: 'offset=Z,tz=+09:00' })).toEqual({ offset: 'Z', tz: '+09:00' })
+    expectError(() => resolveContext(readContextEnv({}, { TIMEFORM_CONTEXT: 'offset=Z,tz=+09:00' })), 'invalid_context')
     expect(readContextEnv({}, { TIMEFORM_CONTEXT: 'offset=9' })).toEqual({ offset: '9' })
     expectError(() => resolveContext(readContextEnv({}, { TIMEFORM_CONTEXT: 'offset=9' })), 'invalid_context')
   })

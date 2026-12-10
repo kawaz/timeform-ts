@@ -81,8 +81,11 @@ export type ErrorReason =
   // ----- invalid_context -----
   | 'invalid_context_offset' // コンテキストのオフセットの形が違う
   | 'invalid_context_value' // コンテキストに渡した number・Date が NaN・Infinity・範囲外・不正
-  | 'context_tz_mismatch' // コンテキスト文字列の tz が固定のオフセットで、offset と違う
-  | 'context_tz_without_offset' // コンテキスト文字列の tz がタイムゾーン名で、offset が無い (この実装は名前のオフセットを調べない)
+  | 'invalid_context_tz' // コンテキストの tz が空文字列 (既定の時計は null、省略は undefined)
+  | 'context_tz_mismatch' // コンテキストの tz が固定のオフセットで、offset と違う
+  | 'context_tz_name_mismatch' // コンテキストの tz がタイムゾーン名で、確定した now の時点のその名前のオフセットが offset と違う
+  | 'context_local_offset_mismatch' // コンテキストの tz が null で、確定した now の時点の実行環境のオフセットが offset と違う
+  | 'context_tz_without_offset' // コンテキストの tz がタイムゾーン名で名前のオフセットを調べられず、offset も無い
 
 // 既定の message に入れる input。先頭 40 文字 (code point) までで、それより長ければ … を付けて切る
 // (入力の長さの上限を超えたエラーで message が際限なく長くならないようにするため。e.input は切らない)

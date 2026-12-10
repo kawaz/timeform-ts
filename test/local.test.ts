@@ -81,3 +81,51 @@ describe('formatContextString の tz (計算に使った時計)', () => {
     expect(runWithTz('Asia/Kolkata', 'return t.formatContextString({ now: 0 })')).toBe('"now=1970-01-01T05:30:00+05:30,offset=+05:30,tz=+05:30,min=,max="')
   })
 })
+
+// 仕様「読み込み」の「時計の決め方」のうち、結果が実行環境で変わるもの。
+// tz が null (既定の時計) で offset に値があれば、確定した now の時点の実行環境のタイムゾーンのオフセットと照合する
+describe('tz が null の時計 (実行環境のタイムゾーンとの照合)', () => {
+  // 解決できれば offset、できなければ理由コードを返す
+  const RESOLVE = (ctx: string) =>
+    `try { return t.resolveContext(${ctx}).offset } catch (e) { if (e instanceof t.TimeformError) return e.reason; throw e }`
+
+  test('offset に値があれば now の時点の実行環境のオフセットと照合する (Europe/Berlin の冬と夏で結果が変わる)', () => {
+    const at = (now: string, offset: string) => runWithTz('Europe/Berlin', RESOLVE(`{ now: '${now}', offset: '${offset}', tz: null }`))
+    expect(at('2026-01-15T12:00Z', '+01:00')).toBe('"+01:00"')
+    expect(at('2026-01-15T12:00Z', '+02:00')).toBe('"context_local_offset_mismatch"')
+    expect(at('2026-07-15T12:00Z', '+02:00')).toBe('"+02:00"')
+    expect(at('2026-07-15T12:00Z', '+01:00')).toBe('"context_local_offset_mismatch"')
+  })
+
+  test('コンテキスト文字列の offset=…,tz= も同じ (tz が null)', () => {
+    expect(runWithTz('Asia/Tokyo', RESOLVE("t.parseContextString('now=2026-11-30T00:00Z,offset=+09:00,tz=')"))).toBe('"+09:00"')
+    expect(runWithTz('Asia/Tokyo', RESOLVE("t.parseContextString('now=2026-11-30T00:00Z,offset=+01:00,tz=')"))).toBe('"context_local_offset_mismatch"')
+    // offset が null かキーが無ければ既定の時計 (実行環境のローカルのオフセット)
+    expect(runWithTz('Asia/Tokyo', RESOLVE("t.parseContextString('offset=,tz=')"))).toBe('"+09:00"')
+    expect(runWithTz('Asia/Tokyo', RESOLVE("t.parseContextString('tz=')"))).toBe('"+09:00"')
+  })
+
+  test('秒まであるオフセットの時期も秒まで照合する (1880 年の Asia/Tokyo は +09:18:59)', () => {
+    expect(runWithTz('Asia/Tokyo', RESOLVE("{ now: '1880-01-01T00:00Z', offset: '+09:18:59', tz: null }"))).toBe('"+09:18:59"')
+    expect(runWithTz('Asia/Tokyo', RESOLVE("{ now: '1880-01-01T00:00Z', offset: '+09:18:59', tz: 'Asia/Tokyo' }"))).toBe('"+09:18:59"')
+  })
+})
+
+// 実行環境に Intl が無い場合は、名前のオフセットを調べられない (仕様「読み込み」: 実行環境にタイムゾーンのデータベースが無い場合)
+describe('Intl が無い実行環境 (名前のオフセットを調べられない)', () => {
+  const NO_INTL = "Reflect.deleteProperty(globalThis, 'Intl'); "
+  const RESOLVE = (ctx: string) =>
+    `${NO_INTL}try { return t.resolveContext(${ctx}).offset } catch (e) { if (e instanceof t.TimeformError) return e.reason; throw e }`
+
+  test('名前 × offset に値: 照合せずに offset を使う', () => {
+    expect(runWithTz('Asia/Tokyo', RESOLVE("{ now: '2026-01-15T12:00Z', offset: '+02:00', tz: 'Europe/Berlin' }"))).toBe('"+02:00"')
+  })
+
+  test('名前 × offset が無い: context_tz_without_offset', () => {
+    expect(runWithTz('Asia/Tokyo', RESOLVE("{ tz: 'Asia/Tokyo' }"))).toBe('"context_tz_without_offset"')
+  })
+
+  test('null × offset に値: 照合せずに offset を使う', () => {
+    expect(runWithTz('Asia/Tokyo', RESOLVE("{ now: '2026-01-15T12:00Z', offset: '+01:00', tz: null }"))).toBe('"+01:00"')
+  })
+})

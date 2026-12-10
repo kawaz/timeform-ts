@@ -167,13 +167,16 @@ The reference time `now` for relative expressions, the offset `offset` used wher
 ```ts
 type Context = {
   now?: string | number | Date // string is a datetime expression ('-1d', 'now+1Y'), number is epoch ms. Defaults to the current time
-  offset?: string              // 'Z', '+09:00', '+0900', '-05:30:00', ... Defaults to the local offset
+  offset?: string              // 'Z', '+09:00', '+0900', '-05:30:00', ... Defaults to the offset given by tz, or the local offset without tz
+  tz?: string | null           // The clock used for the calculation: a fixed offset or a time zone name ('Europe/Berlin'). null is the clock of the runtime
   min?: string | number | Date // Lower end of the domain. string is an endpoint expression ('30d', 'now/D')
   max?: string | number | Date // Upper end of the domain
 }
 ```
 
 Passing `undefined` for a property is the same as leaving it out. An empty string is not treated as left out but is an error (`invalid_context`).
+
+When `tz` is a time zone name and `offset` is left out, the offset of that name at the time the context is made is used. When `offset` is also given, it is checked against the offset of that name at `now`, and a difference is an `invalid_context` error. With `tz: null` and an `offset`, the offset is checked against the offset of the runtime at `now`. The offset of a name is looked up with the `Intl` of the runtime; a name that cannot be looked up (such as a misspelled one) without an `offset` is an `invalid_context` error. In every case the calculation uses a single fixed offset and no daylight saving time rules. The result of `resolveContext` has no `tz`.
 
 ### Fixing `now` and the offset (`resolveContext`)
 
@@ -235,7 +238,7 @@ const range = parseTimeRange(process.argv[2] ?? '1h..', rc)
 TIMEFORM_CONTEXT='now=2026-11-30T15:20:45+09:00,offset=+09:00,tz=+09:00,min=,max=now' mycmd '-1D/D..'
 ```
 
-If you give only some of the keys (e.g. `TIMEFORM_CONTEXT=offset=Z`), the keys you leave out keep their defaults. There is also `parseContextString(s, base)`, which reads the string directly. See "Context string" in the specification for the details of the format.
+If you give only some of the keys (e.g. `TIMEFORM_CONTEXT=max=now`), the keys you leave out keep their defaults (`offset` and `tz` are handled as a pair: writing either one keeps neither the default `offset` nor the default `tz`). There is also `parseContextString(s, base)`, which reads the string directly. See "Context string" in the specification for the details of the format.
 
 ## Output and normalization
 
