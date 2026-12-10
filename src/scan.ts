@@ -149,7 +149,7 @@ function addNsWithSub(sum: Sum, sign: 1 | -1, intNs: string, digits: string): vo
     sum.sub = { sign, digits }
     return
   }
-  // 2 つ目以降は number の小数の値にする (DESIGN「数値の読み取り」の手順 6)
+  // 2 つ目以降は number の小数の値にする (DESIGN「数値の読み取り」の、ns 未満の端数を持つ項が 2 つ以上ある場合)
   if (sum.sub !== undefined) sum.extra += subMs(sum.sub.sign, sum.sub.digits)
   sum.sub = undefined
   sum.extra += subMs(sign, digits)

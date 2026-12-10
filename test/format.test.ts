@@ -293,7 +293,7 @@ describe('正規化', () => {
     for (const v of [Number.NaN, Number.NEGATIVE_INFINITY, 2 ** 53]) expect(() => stringifyDuration(v)).toThrow(RangeError)
   })
 
-  // DESIGN「数値の読み取り」の手順 5: ns でも整数にならない項が 1 つだけの場合は、ns の整数の合計とその項の ns 未満の
+  // DESIGN「数値の読み取り」: ns でも整数にならない項が 1 つだけの場合は、ns の整数の合計とその項の ns 未満の
   // 数字列から 10 進の文字列を組んで Number で 1 回だけ変換する。stringifyDuration の出力はこの形 (1us200.5ns など) なので、
   // 有効数字が 17 桁の任意の double でも解釈し直すと元の値に戻る (2 回丸めると、無作為の値の約 13% が戻らなかった)
   test('stringifyDuration の出力を parseDuration に通すと元の値に戻る (無作為の double)', () => {
