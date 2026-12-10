@@ -69,11 +69,12 @@
 ```ts
 type Context = {
   now?: string | number | Date | undefined   // number は epoch ms、string は日時の式 ("-1d", "now+1Y")。省略時は実際の現在時刻
-  offset?: string | undefined                // 省略時は実行環境のローカルオフセット
+  offset?: string | undefined                // 計算に使う固定のオフセット。省略時は tz から決まる
+  tz?: string | null | undefined             // 計算に使った時計。固定のオフセットかタイムゾーン名。null は実行環境の時計
   min?: string | number | Date | undefined   // 定義域の下端。number は epoch ms、string は端点の式 ("30d", "now/D")
   max?: string | number | Date | undefined   // 定義域の上端
 }
-type ResolvedContext = Omit<Context, 'now' | 'offset'> & { now: number; offset: string }
+type ResolvedContext = Omit<Context, 'now' | 'offset' | 'tz'> & { now: number; offset: string }
 
 resolveContext(ctx?: Context): ResolvedContext
 ```
@@ -82,7 +83,7 @@ resolveContext(ctx?: Context): ResolvedContext
 
 ```mermaid
 flowchart LR
-  C["Context (設定)"] --> O["1. offset 確定 (省略時はローカル)"]
+  C["Context (設定)"] --> O["1. offset 確定 (tz と offset から時計を決める)"]
   O --> N["2. now を ms に解決"]
   N --> M["3. min / max を検証 (式のまま保持)"]
   M --> R["ResolvedContext"]
@@ -92,6 +93,13 @@ flowchart LR
 - **`min` / `max` を式のまま残す理由**: `min` と `max` は `now` に依存するため、`resolveContext` では構文・評価の検証のみ行い、解決後の値は保持しない。これにより `{ ...resolved, now: 別の値 }` と `now` だけ差し替えても、新しい `now` で定義域が再解決される（コンテキスト文字列に `,now=` を足して使い回す場合と同じ振る舞い）。
 - **型の互換性**: `ResolvedContext` は `Context` に代入可能であり、どの関数にもそのまま渡せる。両者を区別するクラスや branded type は持たない。
 - **省略と空文字列**: `ctx` を取るすべての関数は、最初に、受け取った `Context` を `resolveContext` と同じ規則で解決する（入力の文字列より先に検査するので、両方に誤りがあれば `invalid_context` になる）。各プロパティは `undefined` を渡しても省略と同じ。空文字列は省略にならず `invalid_context` になる（仕様「字句」。値が無いことと、空の式を書いた誤りを取り違えないため。既定へ戻す意味になるのは、コンテキスト文字列のキーの値が空の場合だけ）。`ctx` を省略した場合は呼び出しごとに既定値（実際の現在時刻・ローカルオフセット・定義域なし）を使う。
+- **時計の決め方**: `resolveContext` は、仕様「読み込み」の「時計の決め方」の表のとおりに、`tz` と `offset` から計算に使う固定のオフセットを 1 つ決める。計算は常に固定のオフセットで行い、タイムゾーン名の夏時間の規則は使わない。
+  - `tz` が固定のオフセット（`+` か `-` で始まる値と `Z` / `z`）: それが時計。`offset` があれば値で照合し、違えば `invalid_context`。オフセットとして正しくない値（`+25:00`）も `invalid_context`。
+  - `tz` がタイムゾーン名: `Intl` でその名前のオフセットを調べる。`offset` があれば、確定した now の時点のオフセットと照合する。`offset` が無ければ、コンテキストを作る時点（実際の現在時刻）のオフセットを使う。`Intl` が無い実行環境と `Intl` が知らない名前は「調べられない」として、照合せずに `offset` を使い、`offset` も無ければ `invalid_context`。
+  - `tz` が `null`: 実行環境の時計。`offset` があれば、確定した now の時点の実行環境のオフセットと照合する。
+  - `tz` が `undefined` で `offset` がある: その固定のオフセットが時計。どちらも無ければ実行環境の時計。
+  - `ResolvedContext` は `tz` を持たない。解決した後は固定のオフセットだけで計算するので、`{ ...resolved, now: 別の値 }` と now を差し替えても、夏時間をまたいだ now で名前の照合に落ちることがない。
+  - 名前のオフセットは、`Intl.DateTimeFormat` が返す年・月・日・時・分・秒から時刻を組み立て、元の時点との差として求める（秒まであるオフセットも得られる）。
 - **ローカルオフセットの取得**: 解決時点の `new Date().getTimezoneOffset()`（分単位）から取得する。秒単位を含むローカルオフセットは取得できないが、現在該当する地域がないため許容する。環境変数 `TZ` に POSIX の書式（`XXX-01:30:15`、`EST5EDT,M3.2.0,M11.1.0`）を書いた場合、JS の実行環境（bun、node）はそれを使わず既定のタイムゾーンのオフセットを返すので、この実装もそれに従う。
 - **値で渡した `min` / `max`**: `number` と `Date` の `min` / `max` は、その時点を指す日時の端点として扱う（相手の端点に日付を補う基準になり、解決時のオフセットはコンテキストのオフセット）。
 - **エラー**: 不正なオフセット、`now`・`min`・`max` の式の誤り、`NaN`・`Infinity`・範囲外の数値、不正な `Date` はすべて `invalid_context` とする。`input` は誤りのあったプロパティの値（数値と `Date` は `String(値)`）、`index` はその中の位置（数値と `Date` は 0）。式の誤りの `reason` は、式そのものの理由コードを保つ。
@@ -178,12 +186,7 @@ readContextEnv(base?: Context, env?: Record<string, string | undefined>): Contex
 ```
 
 - `parseContextString` は仕様「コンテキスト文字列」を解釈し、`base`（アプリケーションの既定コンテキスト）をキー単位で上書きした `Context` を返す。`now`・`min`・`max` は式の文字列のまま格納し、値が空のキー（`min=` など）はそのプロパティを `undefined` にする。式とオフセットの形の検査と解決は `resolveContext` が担う（返す `Context` は定義であり、`now=now+1Y` のような前提を式のまま運ぶため。読んだ直後に `resolveContext` に通せば、起動時に誤りが分かる）。未定義のキー（`tz_enabled` を含む）と `=` の無い要素は読み捨てる。
-- `tz`（計算に使った時計）は、仕様「読み込み」の表のとおりに読み、結果を返す `Context` の `offset` に入れる。`Context` に `tz` のプロパティは持たない（この実装は固定のオフセットでしか計算しないので、読んだ時点で `offset` に決まる）。
-  - `tz` が固定のオフセット: `offset` があれば値で照合し（`Z` と `+00:00` は一致）、違えば `invalid_context`。`offset` が無ければ `tz` のオフセットを使う。
-  - `+` か `-` で始まる値と `Z` / `z` は固定のオフセットとして読む。オフセットとして正しくなければ（`+25:00` など）、`offset` があっても `invalid_context`。それ以外の値はタイムゾーン名として扱う。
-  - `tz` がタイムゾーン名: 名前の規則は使わず `offset` で計算する。`offset` が無ければ `invalid_context`（この実装は名前のオフセットを調べない）。
-  - `offset` と `tz` のどちらかが文字列にあれば、`base` の `offset` は引き継がない（仕様「キーと上書きの規則」）。
-  - 照合の誤りの `input` はコンテキスト文字列全体、`index` は `tz` の値の位置。
+- `parseContextString` は解析だけを行い、誤りを出さない。各キーの 3 つの状態（値がある / null / キーが無い）を `Context` に写す。`tz` は、値があれば文字列、null（`tz=`）なら `null`、キーが無ければ `undefined`。`offset` の null は `undefined`。`offset` と `tz` のキーがどちらも無い時だけ、`base` の `offset` と `tz` を引き継ぐ（仕様「キーと上書きの規則」）。
 - `formatContextString` は、受け取った `Context` を `resolveContext` と同じ規則で解決してから、5 つのキー（`now`・`offset`・`tz`・`min`・`max`）をすべて書き出す。`now` はオフセット付き日時、`tz` は `offset` と同じ固定のオフセット。`min` と `max` は書かれた式のまま出し、日付と時刻の間の空白だけ `T` にする（角括弧の注記の中の空白は変えない。`number` と `Date` で渡されたものは、コンテキストのオフセットの日時にする）。
 - `readContextEnv` は環境変数 `TIMEFORM_CONTEXT` を読む。ライブラリが暗黙に環境変数を参照することはない。`env` を省略し実行環境に `process.env` がない場合は `base` をそのまま返す。
 

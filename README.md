@@ -410,7 +410,7 @@ A mistake in the calling code rather than in the input string throws a `RangeErr
 
 ## Time zones and daylight saving time
 
-This package handles only fixed UTC offsets (such as `+09:00`), not IANA time zone names such as `Asia/Tokyo` or `America/New_York` or daylight saving time (DST) rules. Without an offset, it uses the local offset at the time the context is made as a fixed value, so in regions with daylight saving time, datetimes on the other side of the change from when you run it are off by the amount of the change (usually 1 hour).
+This package computes with a fixed UTC offset (such as `+09:00`) and does not use daylight saving time (DST) rules. When you pass a time zone name such as `Europe/Berlin` as the context's `tz`, it still computes with one fixed offset: the offset of that time zone at the time the context is made. The same goes for an omitted offset, where it uses the local offset at that time as a fixed value. So in regions with daylight saving time, datetimes on the other side of the change from when you run it are off by the amount of the change (usually 1 hour).
 
 `hasLocalOffsetChange(year?)` returns whether the local offset of the runtime changes during the year (this year if omitted). Use it to show a warning only in affected environments.
 
