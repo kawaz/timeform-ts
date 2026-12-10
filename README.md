@@ -429,7 +429,6 @@ The local offset is the value the runtime (Node.js or Bun) returns, so it follow
 - A time zone name such as `Europe/Berlin` works in both Node.js and Bun.
 - A POSIX-style value such as `JST-9` is not read by some runtimes. When it is not read, there is no error, and the runtime uses UTC or the system time zone.
 
-
 ## Precision and range
 
 - **Value range**: Datetimes from `0001-01-01T00:00:00Z` to `275760-09-12T00:00:00Z`; durations up to `Number.MAX_SAFE_INTEGER` ms (about 285,000 years) in absolute value. Out of range is an `out_of_range` error.
