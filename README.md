@@ -412,6 +412,8 @@ A mistake in the calling code rather than in the input string throws a `RangeErr
 
 This package computes with a fixed UTC offset (such as `+09:00`) and does not use daylight saving time (DST) rules. When you pass a time zone name such as `Europe/Berlin` as the context's `tz`, it still computes with one fixed offset: the offset of that time zone at the time the context is made. The same goes for an omitted offset, where it uses the local offset at that time as a fixed value. So in regions with daylight saving time, datetimes on the other side of the change from when you run it are off by the amount of the change (usually 1 hour).
 
+The local offset is the value the runtime (Node.js or Bun) returns, so it follows the `TZ` environment variable (depending on how `TZ` is written, the runtime may not read it).
+
 `hasLocalOffsetChange(year?)` returns whether the local offset of the runtime changes during the year (this year if omitted). Use it to show a warning only in affected environments.
 
 ```ts
