@@ -12,19 +12,19 @@
 ### 対象範囲
 
 - **対象**: 仕様の基本版の全機能（期間、日時、区間の解釈、解決時のオフセット、起点を与えた演算の適用、定義域、出力と正規化、コンテキスト文字列、エラー分類）および ESM 配布形式（`dist/` への JS と型定義の出力）
-- **今は扱わない**: 仕様のタイムゾーンあり版、Temporal 型で値を持つ版。いずれも後から足すが、後述の制約（バンドルサイズ、公開 API 数）を守るため、先行して抽象を設けない。`tz` にタイムゾーン名が与えられても夏時間の規則は適用せず、1 つの固定オフセットへ解決して扱う（詳細は「[コンテキスト](#コンテキスト)」）
+- **今は扱わない**: 仕様のタイムゾーンあり版、Temporal 型で値を持つ版。いずれも後から足すが、先に抽象を設けても今の利用者が書くコードは短くならず、バンドルの大きさと覚える物が増えるだけなので、先行して抽象を設けない（「[設計の判断に使う指標](#設計の判断に使う指標)」）。`tz` にタイムゾーン名が与えられても夏時間の規則は適用せず、1 つの固定オフセットへ解決して扱う（詳細は「[コンテキスト](#コンテキスト)」）
 
-## 設計上の制約（増やさないもの）
+## 設計の判断に使う指標
 
-目的と同等に優先する制約。機能や API の追加を検討する際は、以下に反しないかを先に確認する。
+以下はどれも至上命題ではなく、案を比べる時の指標の 1 つとする。ある案で指標が悪くなる場合は、その指標がその場面の利用者にとってどれだけ重いかを見て、利用者が書くコードの短さや分かりやすさと並べて判断する。
 
-| 増やさないもの | 基準 |
-|---|---|
-| 利用者のバンドルサイズ | import した関数とその実行時依存だけがバンドルに入り、未使用の関数やエラー文言を含めない |
-| 公開する名前の数 | `src/index.ts` から export する関数、型、クラスの数を抑える |
-| 独自の値の型 | 値の読み書きのために利用者が覚えるクラスや branded type を設けない |
-| 実行時の依存 | `dependencies` は 0 件を維持する |
-| 同一概念の重複プロパティ | 1 つの概念を文字列と数値など複数プロパティで公開しない（片方だけ書き換えた不整合を防ぐ） |
+| 指標 | 見るもの | 重くなる利用者と場面 |
+|---|---|---|
+| 利用者のバンドルの大きさ | import した関数とその実行時依存だけがバンドルに入り、未使用の関数やエラー文言が入らないか | ブラウザで一部の関数だけを使う場面で重い。CLI やサーバでは効かない |
+| 公開する名前の数 | `src/index.ts` から export する関数、型、クラスの数 | それ自体では利用者の損得にならず、利用者が覚える物が増えることとして数える |
+| 独自の値の型 | 値の読み書きのために利用者が覚えるクラスや branded type があるか | 値を `Date` や JSON、他のライブラリとやり取りする場面で、変換の手間として重い |
+| 実行時の依存 | `dependencies` の件数 | 依存の更新や監査を自分で負う利用者と、インストールの大きさが効く場面で重い |
+| 同一概念の重複プロパティ | 1 つの概念を文字列と数値など複数プロパティで公開していないか | 値の一部を書き換えて使い回す場面（`{ ...resolved, now: 別の値 }` など）で、片方だけ書き換えた不整合として重い |
 
 ## 値の表現
 
@@ -62,7 +62,7 @@
 
 ## 公開 API
 
-すべて `timeform` からの named export とする。未使用の操作がバンドルに含まれるのを防ぐため、クラスメソッドは持たない。
+すべて `timeform` からの named export とする。クラスメソッドは持たない（一部の関数だけを使う場面で、未使用の操作がバンドルに含まれないようにするため）。
 
 ### コンテキスト
 
@@ -96,7 +96,7 @@ flowchart LR
 - **型の互換性**: `ResolvedContext` は `Context` に代入可能であり、どの関数にもそのまま渡せる。両者を区別するクラスや branded type は持たない。
 - **省略と空文字列**: `ctx` を取るすべての関数は、入力文字列より先に `ctx` を `resolveContext` と同じ規則で解決する（両方に誤りがあれば `invalid_context` になる）。各プロパティは `undefined` を省略と同じに扱い、空文字列は `invalid_context` とする（仕様「字句」。値の不在と空の式の誤りを取り違えないため。既定へ戻す意味になるのはコンテキスト文字列の `key=` だけ）。`ctx` を省略した場合は呼び出しごとに既定値（実際の現在時刻、ローカルオフセット、定義域なし）を使う。
 - **値で渡した `min` / `max`**: `number` と `Date` の `min` / `max` は、その時点を指す日時の端点として扱う（相手の端点に日付を補う基準になり、解決時のオフセットはコンテキストのオフセットとなる）。
-- **エラー**: 不正なオフセット、`now`、`min`、`max` の式の誤り、`NaN`、`Infinity`、範囲外の数値、不正な `Date` はすべて `invalid_context` を throw する。`input` は誤りのあったプロパティの値（数値と `Date` は `String(値)`）、`index` はその中の位置（数値と `Date` は 0）。式の誤りの `reason` は式そのものの理由コードを保つ。
+- **エラー**: 不正なオフセット、`now`、`min`、`max` の式の誤り、`NaN`、`Infinity`、範囲外の数値、不正な `Date` はすべて `invalid_context` を throw する。`input` は誤りのあったプロパティの値（数値と `Date` は `String(値)`）、`index` はその中の位置（数値と `Date` は 0）。式の誤りの `reason` は式そのものの理由コードを保つ。コンテキスト文字列から読んだ値の構文の誤りは、それより先に `parseContextString` が出す（「[コンテキスト文字列](#コンテキスト文字列)」）。
 
 #### 時計とオフセットの決め方
 
@@ -141,24 +141,30 @@ resolveTimeRange(s: string, ctx?: Context): ResolvedTimeRange
 resolveTimeRangeFromEnds(since: string | undefined, until: string | undefined, ctx?: Context): ResolvedTimeRange
 
 apply(base: number, expr: string, ctx?: Context): number
-resolveApply(base: number, expr: string, ctx?: Context): ResolvedTimestamp
+apply(base: ResolvedTimestamp, expr: string, ctx?: Context): ResolvedTimestamp
+apply(base: number | ResolvedTimestamp, expr: string, ctx?: Context): number | ResolvedTimestamp
 ```
 
 - `resolve*` 系は値とあわせて仕様「解決時のオフセット」を返す。`parse*` 系は同じ評価結果から値だけを返すため、両者の値は常に一致する。
-- `apply` / `resolveApply` は `base` を起点に、演算で始まる式（`+1M`、`/D`、`T09:00` など）を評価する（仕様「起点を与えた演算の適用」）。`ctx` は他の関数と同じく全体を解決するが、評価に使うのは `offset` だけで、`now` の位置には `base` を置く。演算で始まらない式は `syntax` エラー（`reason` は `apply` 専用の理由コードにし、案内文を `apply` の文脈に合わせる）。`base` が `NaN`、`Infinity`、範囲外なら `RangeError` を throw する（呼び出し側プログラムの誤り）。
-- 入力のオフセットを引き継いで演算を続けるには、解決時のオフセットを次の `ctx` に渡す。
+- `apply` は `base` を起点に、演算で始まる式（`+1M`、`/D`、`T09:00` など）を評価する（仕様「起点を与えた演算の適用」）。`now` の位置には `base` の値を置く。
+  - `number` を渡すと、`ctx` のオフセットで計算して `number` を返す。
+  - 値と解決時のオフセットの組（`ResolvedTimestamp`）を渡すと、組の `offset` をコンテキストのオフセットとして計算し、結果の解決時のオフセットとの組を返す。`ctx` の `offset` と `tz` は使わない。
+  - どちらの場合も `ctx` は他の関数と同じく全体を解決して検査する（誤りは `invalid_context`）。
+- 演算で始まらない式は `syntax` エラー（`reason` は `apply` 専用の理由コードにし、案内文を `apply` の文脈に合わせる）。`base` の値が `NaN`、`Infinity`、範囲外の場合と、組の `offset` の形が不正な場合は `RangeError` を throw する（呼び出し側プログラムの誤り）。
+- 3 つ目の signature は `safe(apply)` の型推論のためにある。`safe(fn)` は overload の最後の signature を拾うので、最後を両方を受ける形にして、`safe(apply)` が `number` と組のどちらも受けて `Result<number | ResolvedTimestamp>` を返すようにする。`apply` を直接呼べば、渡した `base` の型から戻り値の型が決まる。
+- 入力のオフセットを引き継いで演算を続けるには、組をそのまま `apply` に渡す。
 
 ```ts
 const a = resolveTimestamp('2026-01-31T23:30+01:00')
-const b = resolveApply(a.timestamp, '+1M', { offset: a.offset })   // +01:00 の暦で 1 か月後
-formatTimestamp(b.timestamp, b.offset)
+const b = apply(a, '+1M')   // +01:00 の暦で 1 か月後。b は { timestamp, offset: '+01:00' }
+formatTimestamp(b)          // '2026-02-28T23:30:00+01:00'
 ```
 
 ### 出力と正規化
 
 ```ts
-formatTimestamp(ts: number, offset?: string): string
-formatTimeRange(r: TimeRange, offset?: string): string
+formatTimestamp(ts: number | ResolvedTimestamp, offset?: string): string
+formatTimeRange(r: TimeRange | ResolvedTimeRange, offset?: string): string
 formatDuration(d: number, opts?: FormatDurationOptions): string   // 表示用 (仕様「期間の表示」)
 stringifyDuration(d: number): string                               // 再解釈可能な形式 (仕様「正規化」: "1h30m", "0s-1h30m")
 
@@ -167,7 +173,8 @@ normalizeDuration(s: string): string
 normalizeTimeRange(s: string, ctx?: Context): string
 ```
 
-- `offset` を省略した場合は呼び出し時点のローカルオフセットで出力する。`normalize*` 系はコンテキストのオフセットで出力する。
+- `offset` を渡した場合はそのオフセットで出力する（組の `offset` は使わない）。省略した場合、組（`ResolvedTimestamp` と `ResolvedTimeRange` の端点）は端点ごとに組のオフセットで、`number` は呼び出し時点のローカルオフセットで出力する。`resolve*` 系と `apply` の戻り値をそのまま渡せば、解決時のオフセットで出力できる。
+- `normalize*` 系はコンテキストのオフセットで出力する。
 - `FormatDurationOptions` のプロパティと既定値は仕様「期間の表示」に従う。各プロパティは `undefined` も受け付ける。
 
 ```ts
@@ -185,7 +192,17 @@ type FormatDurationOptions = {
 }
 ```
 
-- `format*` と `stringifyDuration` に不正なオプション、不正な `offset`、`NaN`、`Infinity`、範囲外の値を渡した場合は `RangeError` を throw する（`normalize*` のコンテキストの誤りは `invalid_context`）。入力文字列の誤り（`TimeformError`）と呼び出し側プログラムの誤りを区別するため（`Intl.NumberFormat` と同じ方針）。
+- `format*` と `stringifyDuration` に不正なオプション、不正な `offset`（出力に使う組の `offset` を含む）、`NaN`、`Infinity`、範囲外の値を渡した場合は `RangeError` を throw する（`normalize*` のコンテキストの誤りは `invalid_context`）。入力文字列の誤り（`TimeformError`）と呼び出し側プログラムの誤りを区別するため（`Intl.NumberFormat` と同じ方針）。`formatTimeRange` は、端点が無制限でも渡された `offset` を検査する。
+
+### 区間に入っているかの判定
+
+```ts
+isWithinTimeRange(t: number, range: TimeRange | ResolvedTimeRange): boolean
+```
+
+- `t` が半開区間 `[since, until)` に入っていれば `true` を返す。`null` はその側が無制限で、空区間（`since >= until`）は常に `false`。`parse*` 系と `resolve*` 系のどちらの戻り値もそのまま渡せる。
+- `t` が `NaN` なら、比較の結果のまま `false` を返す（例外にしない）。
+- 型以外に依存の無い `within.ts` に置き、これだけを import したバンドルに解釈のコードが入らないようにする。
 
 ### コンテキスト文字列
 
@@ -195,7 +212,12 @@ formatContextString(ctx?: Context): string
 readContextEnv(base?: Context, env?: Record<string, string | undefined>): Context
 ```
 
-- `parseContextString` は仕様「コンテキスト文字列」を解析し、`base`（アプリケーションの既定コンテキスト）をキー単位で上書きした `Context` を返す。解析のみを行いエラーは throw しない。式やオフセットの検証と解決は `resolveContext` が担う（`now=now+1Y` のような前提を式のまま運ぶため。起動時に誤りを検知したい場合は直後に `resolveContext` へ通す）。要素の区切りは `,` の直後にキーと `=` が続く位置だけで、それ以外の `,` は直前の値の一部として扱う。未定義のキー（`tz_enabled` を含む）の要素と、`=` を含まない先頭の要素は読み捨てる。
+- `parseContextString` は仕様「コンテキスト文字列」を解析し、`base`（アプリケーションの既定コンテキスト）をキー単位で上書きした `Context` を返す。要素の区切りは `,` の直後にキーと `=` が続く位置だけで、それ以外の `,` は直前の値の一部として扱う。未定義のキー（`tz_enabled` を含む）の要素と、`=` を含まない先頭の要素は読み捨てる。
+- 読む時に、文字列に書かれた値の構文を検査する。評価はしないので `now` もオフセットも要らない。
+  - 対象は `offset` の形、`+` か `-` で始まる `tz` の形、`now` の日時の式、`min` と `max` の端点の式、`min` と `max` をそろえた区間の形（演算を含む符号なしの端点の `missing_sign` と、Duration どうしの `range_without_anchor`）。
+  - 誤りは `invalid_context` を throw する。`input` はコンテキスト文字列の全体、`index` はその中の位置、`reason` は式そのものの理由コードを保つ。`range_without_anchor` は上端の値の先頭で報告する（上端が `base` のものなら下端の値の先頭）。
+  - `base` から引き継いだ値は検査しない。`min` と `max` の片方だけが文字列に書かれている場合は、もう片方の `base` の値の形を区間の形の確認にだけ使う（`number` と `Date` は日時の端点）。
+- 評価して初めて分かる誤り（月の範囲、範囲外、`tz` と `offset` の照合、`clock_mismatch` など）は `resolveContext` が出す。返す `Context` の `now`、`min`、`max` は式の文字列のまま持つ（`now=now+1Y` のような前提を式のまま運ぶため。起動時に評価の誤りも検知したい場合は直後に `resolveContext` へ通す）。
 - コンテキスト文字列における各キーの 3 つの状態（値あり / 値が空＝`null` / キーなし）は次のように `Context` へ写す。
 
 | キーの状態 | `now`、`min`、`max` | `offset` | `tz` |
@@ -205,18 +227,18 @@ readContextEnv(base?: Context, env?: Record<string, string | undefined>): Contex
 | キーなし | `base` を引き継ぐ | `offset` と `tz` がともになければ `base` を引き継ぐ。片方でもあれば引き継がず `undefined` | 同左 |
 
 - `formatContextString` は受け取った `Context` を `resolveContext` と同じ規則で解決し、5 つのキー（`now`、`offset`、`tz`、`min`、`max`）をすべて書き出す。`now` はオフセット付き日時、`tz` は `offset` と同じ固定オフセットとする。`min` と `max` は書かれた式のまま出し、日付と時刻の間の空白だけ `T` に変換する（角括弧の注記内の空白は変えない。`number` と `Date` で渡されたものはコンテキストのオフセットの日時にする）。
-- `readContextEnv` は環境変数 `TIMEFORM_CONTEXT` を読む。ライブラリが暗黙に環境変数を参照することはない。`TIMEFORM_CONTEXT` が未設定の場合、または `env` を省略して実行環境に `process.env` がない場合は、`base` と同じ内容の `Context` を返す。
+- `readContextEnv` は環境変数 `TIMEFORM_CONTEXT` を読む。ライブラリが暗黙に環境変数を参照することはない。値は `parseContextString` と同じく読む時に構文を検査する。`TIMEFORM_CONTEXT` が未設定の場合、または `env` を省略して実行環境に `process.env` がない場合は、`base` と同じ内容の `Context` を返す。
 
 ### エラー
 
 ```ts
 class TimeformError extends Error {
   constructor(kind: ErrorKind, reason: ErrorReason, input: string, index: number)
-  kind: ErrorKind        // 仕様「エラー分類」('syntax' | 'invalid_datetime' | 'out_of_range' | 'missing_sign'
-                         //   | 'range_without_anchor' | 'clock_mismatch' | 'invalid_context')
-  reason: ErrorReason    // kind を細分化した理由コード ("misspelled_unit", "week_truncation" などの union)
-  input: string          // 失敗した入力文字列
-  index: number          // input 内の位置 (UTF-16 code unit、0 始まり)
+  readonly kind: ErrorKind        // 仕様「エラー分類」('syntax' | 'invalid_datetime' | 'out_of_range' | 'missing_sign'
+                                  //   | 'range_without_anchor' | 'clock_mismatch' | 'invalid_context')
+  readonly reason: ErrorReason    // kind を細分化した理由コード ("misspelled_unit", "week_truncation" などの union)
+  readonly input: string          // 失敗した入力文字列
+  readonly index: number          // input 内の位置 (UTF-16 code unit、0 始まり)
 }
 
 explainError(e: TimeformError): string      // 原因と対処法の文 (英語)
@@ -228,11 +250,11 @@ type Result<T> =
 safe<A extends readonly unknown[], R>(fn: (...args: A) => R): (...args: A) => Result<R>
 ```
 
-- **案内文の分離**: パーサは `kind`、`reason`、`input`、`index` のみでエラーを生成し、詳細な案内文を持たない。案内文は `explainError` が `reason`、`input`、`index` から組み立てることで、未使用時に文言がバンドルへ混入するのを防ぐ。`ErrorReason` は文字列リテラルの union 型として export する。
+- **案内文の分離**: パーサは `kind`、`reason`、`input`、`index` のみでエラーを生成し、詳細な案内文を持たない。案内文は `explainError` が `reason`、`input`、`index` から組み立てることで、未使用時に文言がバンドルへ混入するのを防ぐ。`ErrorReason` は文字列リテラルの union 型として export する。`invalid_context` の案内文には、どのコンテキストの誤りかを示す前置き `Invalid context '<input>': ` を付ける（`input` は誤りのあったプロパティの値か、コンテキスト文字列の全体）。
 - **既定の `message` と差し替え**: 既定の `message` は `kind` と位置のみの短い英語（例: `syntax error at 3: 500msec`）。`input` は先頭 40 文字までを入れ、それを超える場合は `…` を付けて切る（入力長上限超過のエラーで `message` が肥大化するのを防ぐため。`e.input` 自体は切らない）。`setErrorExplainer(explainError)` を呼ぶと、以降に生成される `TimeformError` の `message` が案内文になる（`e.message` のみを表示するアプリ向け）。`undefined` を渡すと既定に戻る。
   - これはモジュール内に 1 つだけ持つ可変状態であり、同一バンドル内の全呼び出しに影響する。ライブラリ側からは呼ばず、個別に `explainError(e)` を使うこと。
   - 英語以外の案内文が要るアプリケーションは、`reason` から文を組み立てる関数を独自に実装して渡す。
-- **`safe(fn)`**: `fn` が `TimeformError` を throw した場合に失敗の `Result` を返すラッパーを作る（例: `safe(parseDuration)(s).value ?? 既定値`）。`TimeformError` 以外の例外はそのまま throw する。公開 API 数を抑えるため、関数ごとの Safe 版は設けない。
+- **`safe(fn)`**: `fn` が `TimeformError` を throw した場合に失敗の `Result` を返すラッパーを作る（例: `safe(parseDuration)(s).value ?? 既定値`）。`TimeformError` 以外の例外はそのまま throw する。利用者が書くコードは `safe(fn)` を挟むだけで済むので、関数ごとの Safe 版は設けない（設けても覚える名前が増えるだけになる）。
 
 ### ローカルオフセットの変化検知
 
@@ -269,6 +291,7 @@ flowchart TD
     format_duration["format-duration.ts"]
     local["local.ts"]
     explain["explain.ts"]
+    within["within.ts"]
   end
 
   subgraph core["非公開: 構文解析、評価"]
@@ -292,6 +315,9 @@ flowchart TD
 
   context_string --> context
   context_string --> format_timestamp
+  context_string --> endpoint
+  context_string --> point
+  context_string --> offset
 
   timestamp --> context
   timestamp --> point
@@ -336,16 +362,18 @@ flowchart TD
 | `point.ts` | − | 日時の式の構文解析と、`now`（ms）とオフセット（秒）による評価 |
 | `endpoint.ts` | − | 区間の端点の構文解析と、2 つの端点を組にした解決 |
 | `context.ts` | ○ | `resolveContext` |
-| `timestamp.ts` | ○ | `parseTimestamp`、`resolveTimestamp`、`apply`、`resolveApply` |
+| `timestamp.ts` | ○ | `parseTimestamp`、`resolveTimestamp`、`apply` |
 | `range.ts` | ○ | 定義域との共通部分、`parseTimeRange`、`resolveTimeRange` など |
-| `context-string.ts` | ○ | `parseContextString`、`formatContextString`、`readContextEnv` |
+| `context-string.ts` | ○ | `parseContextString`（読む時の構文の検査を含む）、`formatContextString`、`readContextEnv` |
 | `format-timestamp.ts` | ○ | `formatTimestamp`、`formatTimeRange` |
+| `within.ts` | ○ | `isWithinTimeRange` |
 | `format-duration.ts` | ○ | `formatDuration`、`stringifyDuration` |
 | `normalize.ts` | ○ | `normalizeTimestamp`、`normalizeDuration`、`normalizeTimeRange` |
 | `local.ts` | ○ | `hasLocalOffsetChange` |
 | `index.ts` | ○ | 公開モジュールの再 export のみ |
 
-- `point.ts` と `endpoint.ts` は `Context` を知らず、`now`（ms）とオフセット（秒）のみを受け取る。コンテキストの `now` は日時の式、`min` / `max` は区間の端点の組（Duration 端点、`range_without_anchor`、`clock_mismatch` の検査を含む）であるため、`context.ts` が `point.ts` と `endpoint.ts` を呼ぶ。`timestamp.ts` と `range.ts` は、コンテキスト解決に `context.ts`、式の解析と評価に `point.ts` / `endpoint.ts` を直接使う（`context.ts` が export するのは `resolveContext` と型のみ）。
+- `point.ts` と `endpoint.ts` は `Context` を知らず、`now`（ms）とオフセット（秒）のみを受け取る。コンテキストの `now` は日時の式、`min` / `max` は区間の端点の組（Duration 端点、`range_without_anchor`、`clock_mismatch` の検査を含む）であるため、`context.ts` が `point.ts` と `endpoint.ts` を呼ぶ。`timestamp.ts` と `range.ts` は、コンテキスト解決に `context.ts`、式の解析と評価に `point.ts` / `endpoint.ts` を直接使う（`context.ts` が export するのは `resolveContext` と型のみ）。`context-string.ts` は、読む時の構文の検査に `point.ts`、`endpoint.ts`、`offset.ts` の構文解析だけを使う。
+- `within.ts` は型以外に依存を持たず、値の比較だけを行う。
 - オフセット解釈とローカルオフセット取得を `offset.ts` に分離するのは、`formatTimestamp` だけを import したときに構文解析のコードがバンドルへ入らないようにするため。
 
 ### 解釈の流れ
@@ -428,16 +456,17 @@ $$
 
 ## テスト
 
-- **仕様 fixture**: `test/fixtures/timeform/`（仕様リポジトリの commit を pin した写し）のうち、基本版のもの（`timezone/` 配下と `auto.json` 以外）をすべて実行する。`resolved_zone` は `resolve*` 系で、`apply` は `resolveApply` で検証する。
+- **仕様 fixture**: `test/fixtures/timeform/`（仕様リポジトリの commit を pin した写し）のうち、基本版のもの（`timezone/` 配下と `auto.json` 以外）をすべて実行する。`resolved_zone` は `resolve*` 系で検証する。`apply` の fixture は、`base` の値とコンテキストのオフセットの組を `apply` に渡し、返った組で検証する。
   - 「[精度の制限](#精度の制限)」により通らない fixture は写しを改変せず、`test/fixture-overrides.ts` に ID と理由を書いて除外する。除外対象は精度の制限に該当するもののみに限定し、一覧で件数を把握できるようにする。
-- **API 単体テスト**: コンテキスト解決順、`{ ...resolved, now }` での定義域追従、`safe`、`setErrorExplainer`、`RangeError` を throw する引数、日時の範囲の両端（上限に `+23:59:59`、下限に `-23:59:59` を付けた解釈と出力）、1970 年より前の暦計算などを個別に検証する。
-- **バンドル検査**: 以下の 3 つの entry point をバンドラにかけ、サイズ上限と混入禁止コードを確認するテストを置く。サイズ上限は実装時の実測値 + 10% を個別に設定し、上限を引き上げる変更では理由をコミットメッセージに明記する。
+- **API 単体テスト**: コンテキスト解決順、`{ ...resolved, now }` での定義域追従、`safe`、`setErrorExplainer`、`RangeError` を throw する引数、日時の範囲の両端（上限に `+23:59:59`、下限に `-23:59:59` を付けた解釈と出力）、1970 年より前の暦計算、組を渡した `apply` と `format*`、`isWithinTimeRange` の区間の境界などを個別に検証する。
+- **バンドル検査**: 以下の 4 つの entry point を `bun build --minify` でバンドルし、サイズ上限と混入禁止コードを確認するテストを置く。サイズ上限は実装時の実測値 + 10% を個別に設定し、上限を引き上げる変更では理由をコミットメッセージに明記する。
 
-| entry point（単体 import） | 含まれてはならないもの |
-|---|---|
-| `formatDuration` | 解釈コード（`range_without_anchor` 文字列など）、エラー案内文 |
-| `parseDuration` | エラー案内文、日時の式のコード |
-| `parseTimeRange` | エラー案内文 |
+| entry point（単体 import） | 上限（実測値） | 含まれてはならないもの |
+|---|---|---|
+| `formatDuration` | 3893 バイト（3539） | 解釈のコード（`range_without_anchor` などの理由コード）、`TimeformError`、エラー案内文 |
+| `parseDuration` | 5146 バイト（4678） | 日時の式のコード、エラー案内文 |
+| `parseTimeRange` | 20199 バイト（18362） | エラー案内文 |
+| `isWithinTimeRange` | 251 バイト（228） | 解釈のコード、`TimeformError`、エラー案内文 |
 
 ## 不採用とした設計案
 
@@ -445,9 +474,10 @@ $$
 |---|---|
 | 値を整数の ms に丸める | `number` は小数を持てるため丸める必要がなく、仕様「型に収めるのに必要な分を超えて丸めない」に反する |
 | 式中の数値を BigInt の 10 進数で厳密に合計する | 改善するのは 15 桁超の数と 1 ns 未満端数の合算における最下位桁のみで、日常的な入力に現れず実装と可読性の負担が大きい（「[精度の制限](#精度の制限)」として許容する） |
-| メソッドを持つコンテキストクラス | コンテキスト生成時に未使用メソッドまでバンドルに入り、関数とメソッドの 2 系統を公開することになる |
-| 解決済みコンテキストに解決済み `min`、`max` や秒単位 `offset` を追加する | 元のプロパティだけ上書きした際に追加プロパティが古いまま残る（「同一概念の重複プロパティ」に反する） |
-| 関数ごとの Safe 版（`parseDurationSafe` など） | 公開 API 数が 2 倍になる。`safe(fn)` 1 つで足りる |
-| 解決時のオフセットを返すかを引数で切り替える / `apply` を overload にする | 引数によって戻り値の型が変わり、`safe(fn)` の型推論でも overload は最後の signature しか拾えない |
-| 値の型を差し替える抽象（`number` と Temporal で評価コードを共有） | 抽象層のコードが全利用者のバンドルに入る。Temporal 版を作る場合は共有せず別実装とする |
+| メソッドを持つコンテキストクラス | コンテキスト生成時に未使用メソッドまでバンドルに入り（ブラウザで一部の関数だけを使う場面）、利用者は関数とメソッドの 2 系統を覚えることになる |
+| 解決済みコンテキストに解決済み `min`、`max` や秒単位 `offset` を追加する | `{ ...resolved, now: 別の値 }` のように元のプロパティだけ上書きした際に、追加プロパティが古いまま残る（「同一概念の重複プロパティ」） |
+| 関数ごとの Safe 版（`parseDurationSafe` など） | 利用者が書くコードは `safe(fn)` を挟む場合と変わらず、覚える名前が倍になるだけ |
+| `apply` とは別に、組を返す版の関数を設ける | 組で演算を続ける利用者は、毎回組を値とオフセットに分けて `ctx` を組み立て直すことになる。`apply` が組を受けて組を返せば `apply(a, '+1M')` と書ける |
+| 解決時のオフセットを返すかを引数で切り替える | 戻り値の形を決めるのが `base` の型ではなく別の引数になり、組を渡して `number` を受け取るような、渡した値と戻り値の形がずれる書き方ができる |
+| 値の型を差し替える抽象（`number` と Temporal で評価コードを共有） | 抽象層のコードが全利用者のバンドルに入り、Temporal を使わない利用者が書くコードは短くならない。Temporal 版を作る場合は共有せず別実装とする |
 | 入力種別を自動判定する関数 | 利用者は入力欄ごとに種別を把握しているため用途がない |
