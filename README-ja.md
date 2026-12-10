@@ -51,19 +51,16 @@ ESM 専用パッケージです。Node.js 22 以上、Bun、ブラウザで動�
 | 期間 | `number` | 符号付き ms（1 ms 未満は小数） |
 | 区間 | `{ since: number \| null; until: number \| null }` | 半開区間 `[since, until)`。`null` はその側が無制限 |
 
-日時は `new Date(ms)` でそのまま `Date` に変換できます。
+日時は `new Date(ms)` でそのまま `Date` に変換できます。日時が区間に入っているかは `isWithinTimeRange` で判定できます。
 
 ```ts
-import { parseTimeRange, parseTimestamp } from 'timeform'
+import { isWithinTimeRange, parseTimeRange, parseTimestamp } from 'timeform'
 
 new Date(parseTimestamp('2026-01-01T10:00+09:00')).toISOString() // => '2026-01-01T01:00:00.000Z'
 
 // 現在時刻 2026-11-30T15:20:45+09:00、ローカルオフセット +09:00 のとき
-const { since, until } = parseTimeRange('1h..')
-// since => 1796016045000 (1 時間前: 2026-11-30T14:20:45+09:00), until => null
-
-const inRange = (t: number) => (since === null || t >= since) && (until === null || t < until)
-inRange(parseTimestamp('15:00')) // => true
+const range = parseTimeRange('1h..') // => { since: 1796016045000, until: null } (1 時間前: 2026-11-30T14:20:45+09:00 以降)
+isWithinTimeRange(parseTimestamp('15:00'), range) // => true
 ```
 
 `since >= until` の場合もエラーにならず、空区間として返ります。
@@ -242,7 +239,7 @@ TIMEFORM_CONTEXT='now=2026-11-30T15:20:45+09:00,offset=+09:00,tz=+09:00,min=,max
 
 ### 日時と区間の出力 (`formatTimestamp` / `formatTimeRange`)
 
-RFC 3339 形式で出力します。第 2 引数のオフセットを省略すると、呼び出し時点のローカルオフセットを使います。
+RFC 3339 形式で出力します。第 2 引数のオフセットを省略すると、epoch ms では呼び出し時点のローカルオフセットを、`resolveTimestamp` の組ではその組のオフセットを使います。
 
 ```ts
 import { formatTimeRange, formatTimestamp } from 'timeform'
@@ -300,32 +297,32 @@ normalizeTimeRange('/M..10d', ctx) // => '2026-11-01T00:00:00+09:00..2026-11-11T
 
 ## オフセットの保持と日時演算
 
-入力に含まれるオフセットも取得したい場合は `resolveTimestamp` を使います。式にオフセットがなければコンテキストのオフセットが返ります。
+入力に含まれるオフセットも取得したい場合は `resolveTimestamp` を使います。式にオフセットがなければコンテキストのオフセットが返ります。返された組は `formatTimestamp` にそのまま渡せます。
 
 ```ts
 import { formatTimestamp, resolveTimestamp } from 'timeform'
 
 const a = resolveTimestamp('2026-01-31T23:30+01:00')
 // a => { timestamp: 1769898600000, offset: '+01:00' }
-formatTimestamp(a.timestamp, a.offset) // => '2026-01-31T23:30:00+01:00'
+formatTimestamp(a) // => '2026-01-31T23:30:00+01:00'
 ```
 
-`apply` は既存の日時（epoch ms）を起点に、`+1M`、`/D`、`T09:00` といった演算で始まる式を適用します。入力のオフセットを引き継いで暦演算を続けるには、`resolveApply` を使い、返された `offset` を次のコンテキストに渡します。
+`apply` は既存の日時を起点に、`+1M`、`/D`、`T09:00` といった演算で始まる式を適用します。`resolveTimestamp` の組を渡すと、組のオフセットの暦で計算して組を返します。epoch ms を渡すと、コンテキストのオフセットの暦で計算して epoch ms を返します。
 
 ```ts
-import { apply, formatTimestamp, resolveApply, resolveTimestamp } from 'timeform'
+import { apply, formatTimestamp, resolveTimestamp } from 'timeform'
 
 const a = resolveTimestamp('2026-01-31T23:30+01:00')
 
 // +01:00 の暦で 1 か月後 (01-31 の 1 か月後は 02-28)
-const b = resolveApply(a.timestamp, '+1M', { offset: a.offset })
-formatTimestamp(b.timestamp, b.offset) // => '2026-02-28T23:30:00+01:00'
+const b = apply(a, '+1M')
+formatTimestamp(b) // => '2026-02-28T23:30:00+01:00'
 
 // +09:00 の暦で 1 か月後 (+09:00 では 02-01 07:30 なので 03-01 07:30)
 formatTimestamp(apply(a.timestamp, '+1M', { offset: '+09:00' }), '+09:00') // => '2026-03-01T07:30:00+09:00'
 ```
 
-区間にも各端点を `{ timestamp, offset }` で返す `resolveTimeRange` と `resolveTimeRangeFromEnds` があります。
+区間にも各端点を `{ timestamp, offset }` で返す `resolveTimeRange` と `resolveTimeRangeFromEnds` があり、`formatTimeRange` にそのまま渡せます。
 
 ## エラー処理
 
@@ -439,7 +436,7 @@ if (hasLocalOffsetChange()) {
 | `parseTimestamp` | 約 18 KB | 約 6.4 KB |
 | `parseTimeRange` | 約 18 KB | 約 6.6 KB |
 | `parseTimeRange` + `explainError` | 約 28 KB | 約 9.7 KB |
-| すべての関数 | 約 37 KB | 約 13 KB |
+| すべての関数 | 約 39 KB | 約 13 KB |
 
 ## API 一覧
 
@@ -450,10 +447,11 @@ if (hasLocalOffsetChange()) {
 | `parseTimeRange(s, ctx?)` | 区間を `{ since, until }` に変換する |
 | `parseTimeRangeFromEnds(since, until, ctx?)` | 別々の端点から区間を作る |
 | `resolveTimestamp` / `resolveTimeRange` / `resolveTimeRangeFromEnds` | 値と解決時のオフセットを返す |
-| `apply(base, expr, ctx?)` / `resolveApply` | 日時に演算（`+1M`、`/D` など）を適用する |
+| `apply(base, expr, ctx?)` | 日時に演算（`+1M`、`/D` など）を適用する |
 | `resolveContext(ctx?)` | `now` とオフセットを固定する |
 | `formatContextString(ctx?)` / `parseContextString(s, base?)` / `readContextEnv(base?, env?)` | コンテキスト文字列の書き出しと読み込み |
 | `formatTimestamp(ts, offset?)` / `formatTimeRange(r, offset?)` | 日時や区間を RFC 3339 文字列にする |
+| `isWithinTimeRange(t, range)` | 日時が区間に入っているか判定する |
 | `formatDuration(d, opts?)` | 期間を表示用の文字列にする |
 | `stringifyDuration(d)` | 期間を再解釈可能な文字列にする |
 | `normalizeDuration` / `normalizeTimestamp` / `normalizeTimeRange` | 式を一意な正規形の文字列にする |

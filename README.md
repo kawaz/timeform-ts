@@ -51,19 +51,16 @@ An ESM-only package. It runs on Node.js 22 or later, Bun and browsers.
 | Duration | `number` | Signed ms (less than 1 ms is a fraction) |
 | Range | `{ since: number \| null; until: number \| null }` | The half-open interval `[since, until)`. `null` means that side is unbounded |
 
-A datetime converts to a `Date` directly with `new Date(ms)`.
+A datetime converts to a `Date` directly with `new Date(ms)`. `isWithinTimeRange` tells whether a datetime is in a range.
 
 ```ts
-import { parseTimeRange, parseTimestamp } from 'timeform'
+import { isWithinTimeRange, parseTimeRange, parseTimestamp } from 'timeform'
 
 new Date(parseTimestamp('2026-01-01T10:00+09:00')).toISOString() // => '2026-01-01T01:00:00.000Z'
 
 // When the current time is 2026-11-30T15:20:45+09:00 and the local offset is +09:00
-const { since, until } = parseTimeRange('1h..')
-// since => 1796016045000 (1 hour ago: 2026-11-30T14:20:45+09:00), until => null
-
-const inRange = (t: number) => (since === null || t >= since) && (until === null || t < until)
-inRange(parseTimestamp('15:00')) // => true
+const range = parseTimeRange('1h..') // => { since: 1796016045000, until: null } (from 1 hour ago: 2026-11-30T14:20:45+09:00)
+isWithinTimeRange(parseTimestamp('15:00'), range) // => true
 ```
 
 When `since >= until`, the result is not an error but an empty range.
@@ -242,7 +239,7 @@ If you give only some of the keys, the keys you leave out keep their defaults. H
 
 ### Formatting datetimes and ranges (`formatTimestamp` / `formatTimeRange`)
 
-The output is in RFC 3339 form. If you leave out the offset (the second argument), the local offset at the time of the call is used.
+The output is in RFC 3339 form. If you leave out the offset (the second argument), epoch ms are written in the local offset at the time of the call, and a pair from `resolveTimestamp` in the pair's offset.
 
 ```ts
 import { formatTimeRange, formatTimestamp } from 'timeform'
@@ -300,32 +297,32 @@ normalizeTimeRange('/M..10d', ctx) // => '2026-11-01T00:00:00+09:00..2026-11-11T
 
 ## Keeping offsets and datetime arithmetic
 
-To also get the offset in the input, use `resolveTimestamp`. If the expression has no offset, the context's offset is returned.
+To also get the offset in the input, use `resolveTimestamp`. If the expression has no offset, the context's offset is returned. The returned pair can be passed to `formatTimestamp` as it is.
 
 ```ts
 import { formatTimestamp, resolveTimestamp } from 'timeform'
 
 const a = resolveTimestamp('2026-01-31T23:30+01:00')
 // a => { timestamp: 1769898600000, offset: '+01:00' }
-formatTimestamp(a.timestamp, a.offset) // => '2026-01-31T23:30:00+01:00'
+formatTimestamp(a) // => '2026-01-31T23:30:00+01:00'
 ```
 
-`apply` applies an expression that starts with an operation, such as `+1M`, `/D` or `T09:00`, to an existing datetime (epoch ms) as the starting point. To carry over the input's offset and continue calendar arithmetic, use `resolveApply` and pass the returned `offset` to the next context.
+`apply` applies an expression that starts with an operation, such as `+1M`, `/D` or `T09:00`, to an existing datetime as the starting point. Given a pair from `resolveTimestamp`, it calculates on the calendar of the pair's offset and returns a pair. Given epoch ms, it calculates on the calendar of the context's offset and returns epoch ms.
 
 ```ts
-import { apply, formatTimestamp, resolveApply, resolveTimestamp } from 'timeform'
+import { apply, formatTimestamp, resolveTimestamp } from 'timeform'
 
 const a = resolveTimestamp('2026-01-31T23:30+01:00')
 
 // 1 month later on the +01:00 calendar (1 month after 01-31 is 02-28)
-const b = resolveApply(a.timestamp, '+1M', { offset: a.offset })
-formatTimestamp(b.timestamp, b.offset) // => '2026-02-28T23:30:00+01:00'
+const b = apply(a, '+1M')
+formatTimestamp(b) // => '2026-02-28T23:30:00+01:00'
 
 // 1 month later on the +09:00 calendar (it is 02-01 07:30 in +09:00, so 03-01 07:30)
 formatTimestamp(apply(a.timestamp, '+1M', { offset: '+09:00' }), '+09:00') // => '2026-03-01T07:30:00+09:00'
 ```
 
-Ranges also have `resolveTimeRange` and `resolveTimeRangeFromEnds`, which return each endpoint as `{ timestamp, offset }`.
+Ranges also have `resolveTimeRange` and `resolveTimeRangeFromEnds`, which return each endpoint as `{ timestamp, offset }`, and the result can be passed to `formatTimeRange` as it is.
 
 ## Error handling
 
@@ -439,7 +436,7 @@ Approximate sizes when each is bundled alone with `bun build --minify`.
 | `parseTimestamp` | about 18 KB | about 6.4 KB |
 | `parseTimeRange` | about 18 KB | about 6.6 KB |
 | `parseTimeRange` + `explainError` | about 28 KB | about 9.7 KB |
-| All functions | about 37 KB | about 13 KB |
+| All functions | about 39 KB | about 13 KB |
 
 ## API
 
@@ -450,10 +447,11 @@ Approximate sizes when each is bundled alone with `bun build --minify`.
 | `parseTimeRange(s, ctx?)` | Convert a range to `{ since, until }` |
 | `parseTimeRangeFromEnds(since, until, ctx?)` | Build a range from separate endpoints |
 | `resolveTimestamp` / `resolveTimeRange` / `resolveTimeRangeFromEnds` | Return the value with the resolved offset |
-| `apply(base, expr, ctx?)` / `resolveApply` | Apply an operation (`+1M`, `/D` and so on) to a datetime |
+| `apply(base, expr, ctx?)` | Apply an operation (`+1M`, `/D` and so on) to a datetime |
 | `resolveContext(ctx?)` | Fix `now` and the offset |
 | `formatContextString(ctx?)` / `parseContextString(s, base?)` / `readContextEnv(base?, env?)` | Write and read context strings |
 | `formatTimestamp(ts, offset?)` / `formatTimeRange(r, offset?)` | Turn a datetime or range into an RFC 3339 string |
+| `isWithinTimeRange(t, range)` | Tell whether a datetime is in a range |
 | `formatDuration(d, opts?)` | Turn a duration into a string for display |
 | `stringifyDuration(d)` | Turn a duration into a string that can be read back |
 | `normalizeDuration` / `normalizeTimestamp` / `normalizeTimeRange` | Turn an expression into its unique canonical string |
