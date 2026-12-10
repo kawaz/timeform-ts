@@ -424,10 +424,7 @@ if (hasLocalOffsetChange()) {
 
 ### The `TZ` environment variable
 
-The local offset is the value the runtime (Node.js or Bun) returns, so it follows the `TZ` environment variable.
-
-- A time zone name such as `Europe/Berlin` works in both Node.js and Bun.
-- A POSIX-style value such as `JST-9` is not read by some runtimes. When it is not read, there is no error, and the runtime uses UTC or the system time zone.
+The local offset follows the `TZ` environment variable. Set `TZ` to a time zone name such as `Europe/Berlin`.
 
 ## Precision and range
 
