@@ -2,7 +2,7 @@
 
 > [English](./README.md) | 日本語
 
-CLI の `--since 2h` や入力欄の `-1D/D..` のような短い文字列を、日時・期間・区間の値に変換する TypeScript / JavaScript ライブラリです。言語非依存の仕様 [timeform](https://github.com/kawaz/timeform) を実装しています。
+CLI の `--since 2h` や入力欄の `-1D/D..` のような短い文字列を、日時、期間、区間の値に変換する TypeScript / JavaScript ライブラリです。言語非依存の仕様 [timeform](https://github.com/kawaz/timeform) を実装しています。
 
 ```ts
 import { formatDuration, formatTimestamp, parseDuration, parseTimeRange, parseTimestamp } from 'timeform'
@@ -74,7 +74,7 @@ inRange(parseTimestamp('15:00')) // => true
 
 ### 期間 (`parseDuration`)
 
-単位は `w`・`d`・`h`・`m`・`s`・`ms`・`us`（`µs`・`μs` も可）・`ns` です。
+単位は `w`、`d`、`h`、`m`、`s`、`ms`、`us`（`µs` や `μs` も可）、`ns` です。
 
 | 式 | 値 (ms) | 意味 |
 |---|---|---|
@@ -115,7 +115,7 @@ inRange(parseTimestamp('15:00')) // => true
 | `20260101` | `2026-01-01T00:00:00+09:00` | 区切りなしの日付 |
 | `@1700000000s` | `2023-11-15T07:13:20+09:00` | epoch 秒 |
 
-大文字の `Y`・`M`・`D` は暦上の加減算や切り捨てに、小文字の `w`・`d`・`h` などは固定長の加減算に使います。切り捨ては `/s`・`/m`・`/h`・`/D`・`/M`・`/Y`・`/mon`〜`/sun`、時刻の上書きは `T09:00` のように書きます。
+大文字の `Y`、`M`、`D` は暦上の加減算や切り捨てに、小文字の `w`、`d`、`h` などは固定長の加減算に使います。切り捨ては `/s`、`/m`、`/h`、`/D`、`/M`、`/Y`、`/mon`〜`/sun`、時刻の上書きは `T09:00` のように書きます。
 
 ### 区間 (`parseTimeRange` / `parseTimeRangeFromEnds`)
 
@@ -123,8 +123,8 @@ inRange(parseTimestamp('15:00')) // => true
 
 端点の基準点は符号の有無で決まります。
 
-- **符号あり**（`-2h`、`+1M/M` など）: 常に `now` から計算します。
-- **符号なしの期間**（`1h`、`10d` など）: 相手側の端点からの長さとして計算します。相手側が省略されていれば `now` から計算します。
+- **符号あり**: 常に `now` から計算します（例: `-2h`、`+1M/M`）。
+- **符号なしの期間**: 相手側の端点からの長さとして計算します。相手側が省略されていれば `now` から計算します（例: `1h`、`10d`）。
 
 日時の表と同じ `now` とオフセットでの例です。
 
@@ -310,7 +310,7 @@ const a = resolveTimestamp('2026-01-31T23:30+01:00')
 formatTimestamp(a.timestamp, a.offset) // => '2026-01-31T23:30:00+01:00'
 ```
 
-`apply` は既存の日時（epoch ms）を起点に、`+1M`・`/D`・`T09:00` といった演算で始まる式を適用します。入力のオフセットを引き継いで暦演算を続けるには、`resolveApply` を使い、返された `offset` を次のコンテキストに渡します。
+`apply` は既存の日時（epoch ms）を起点に、`+1M`、`/D`、`T09:00` といった演算で始まる式を適用します。入力のオフセットを引き継いで暦演算を続けるには、`resolveApply` を使い、返された `offset` を次のコンテキストに渡します。
 
 ```ts
 import { apply, formatTimestamp, resolveApply, resolveTimestamp } from 'timeform'
@@ -356,7 +356,7 @@ try {
 
 | `kind` | 意味 |
 |---|---|
-| `syntax` | 文法違反・入力長超過 |
+| `syntax` | 文法違反、入力長超過 |
 | `invalid_datetime` | 日時欄やオフセットの範囲外 |
 | `out_of_range` | 扱える値の範囲を超過 |
 | `missing_sign` | 区間の端点に必要な符号がない |
