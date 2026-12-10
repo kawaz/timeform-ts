@@ -239,7 +239,7 @@ TIMEFORM_CONTEXT='now=2026-11-30T15:20:45+09:00,offset=+09:00,tz=+09:00,min=,max
 
 ### 日時と区間の出力 (`formatTimestamp` / `formatTimeRange`)
 
-RFC 3339 形式で出力します。第 2 引数のオフセットを省略すると、epoch ms では呼び出し時点のローカルオフセットを、`resolveTimestamp` の組ではその組のオフセットを使います。
+RFC 3339 形式で出力します。第 2 引数のオフセットを省略すると、epoch ms では呼び出し時点のローカルオフセットを、`resolve*` の戻り値では保持しているオフセットを使います。
 
 ```ts
 import { formatTimeRange, formatTimestamp } from 'timeform'
@@ -297,7 +297,7 @@ normalizeTimeRange('/M..10d', ctx) // => '2026-11-01T00:00:00+09:00..2026-11-11T
 
 ## オフセットの保持と日時演算
 
-入力に含まれるオフセットも取得したい場合は `resolveTimestamp` を使います。式にオフセットがなければコンテキストのオフセットが返ります。返された組は `formatTimestamp` にそのまま渡せます。
+入力に含まれるオフセットも取得したい場合は `resolveTimestamp` を使います。式にオフセットがなければコンテキストのオフセットが返ります。返された値は `formatTimestamp` にそのまま渡せます。
 
 ```ts
 import { formatTimestamp, resolveTimestamp } from 'timeform'
@@ -307,7 +307,7 @@ const a = resolveTimestamp('2026-01-31T23:30+01:00')
 formatTimestamp(a) // => '2026-01-31T23:30:00+01:00'
 ```
 
-`apply` は既存の日時を起点に、`+1M`、`/D`、`T09:00` といった演算で始まる式を適用します。`resolveTimestamp` の組を渡すと、組のオフセットの暦で計算して組を返します。epoch ms を渡すと、コンテキストのオフセットの暦で計算して epoch ms を返します。
+`apply` は既存の日時を起点に、`+1M`、`/D`、`T09:00` といった演算で始まる式を適用します。`resolveTimestamp` の戻り値を渡すと、そのオフセットの暦で計算して同じ形式の値を返します。epoch ms を渡すと、コンテキストのオフセットの暦で計算して epoch ms を返します。
 
 ```ts
 import { apply, formatTimestamp, resolveTimestamp } from 'timeform'
@@ -322,7 +322,7 @@ formatTimestamp(b) // => '2026-02-28T23:30:00+01:00'
 formatTimestamp(apply(a.timestamp, '+1M', { offset: '+09:00' }), '+09:00') // => '2026-03-01T07:30:00+09:00'
 ```
 
-区間にも各端点を `{ timestamp, offset }` で返す `resolveTimeRange` と `resolveTimeRangeFromEnds` があり、`formatTimeRange` にそのまま渡せます。
+区間にも各端点を `{ timestamp, offset }` で返す `resolveTimeRange` と `resolveTimeRangeFromEnds` があり、そのまま `formatTimeRange` に渡せます。
 
 ## エラー処理
 
