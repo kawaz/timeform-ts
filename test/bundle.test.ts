@@ -20,7 +20,7 @@ function bundle(name: string): string {
 }
 
 // explain.ts の案内文にだけ現れる文字列
-const EXPLANATIONS = ['is not a unit', 'Write the month', 'cannot be interpreted', 'Invalid context value']
+const EXPLANATIONS = ['is not a unit', 'Write the month', 'cannot be interpreted', "Invalid context '"]
 // 区間・日時の式の解釈にだけ現れる文字列 (理由コードと、暦の計算に使う Date のメソッド)
 const TIMESTAMP_CODE = ['range_without_anchor', 'week_truncation', 'offset_after_now', 'setUTCFullYear']
 

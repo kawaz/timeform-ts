@@ -185,5 +185,5 @@ function explainReason(e: TimeformError): string {
 export function explainError(e: TimeformError): string {
   const text = explainReason(e)
   if (e.kind !== 'invalid_context') return text
-  return `Invalid context value '${e.input}': ${text}`
+  return `Invalid context '${e.input}': ${text}`
 }

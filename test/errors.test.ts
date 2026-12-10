@@ -170,7 +170,7 @@ describe('explainError (原因と対処法の英語の文)', () => {
 
   test('コンテキストの値の誤りには、どの値の誤りかを前に付ける', () => {
     const e = expectError(() => resolveContext({ min: '2026-13-01' }), 'invalid_context')
-    expect(explainError(e)).toBe("Invalid context value '2026-13-01': Write the month as 1-12.")
+    expect(explainError(e)).toBe("Invalid context '2026-13-01': Write the month as 1-12.")
   })
 })
 
