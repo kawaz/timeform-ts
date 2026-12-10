@@ -249,6 +249,15 @@ describe('時計の決め方 (仕様「読み込み」の表)', () => {
     }
   })
 
+  // 仕様「読み込み」: タイムゾーン名は、大文字と小文字を区別せずに調べる
+  test('タイムゾーン名は大文字と小文字を区別せずに調べる', () => {
+    const at = (tz: string) => safe(resolveContext)({ now: '2026-01-15T12:00Z', offset: '+01:00', tz })
+    expect(at('europe/berlin').ok).toBe(true)
+    expect(at('EUROPE/BERLIN').ok).toBe(true)
+    // 照合もされている (冬の Berlin は +01:00 なので、+02:00 は誤り)
+    expectFailed(safe(resolveContext)({ now: '2026-01-15T12:00Z', offset: '+02:00', tz: 'europe/berlin' }), 'invalid_context')
+  })
+
   // 照合は確定した now の時点で行う。Europe/Berlin は冬 +01:00、夏 +02:00
   test('名前の照合は now で結果が変わる (Europe/Berlin)', () => {
     const at = (now: string, offset: string) => safe(resolveContext)({ now, offset, tz: 'Europe/Berlin' })
