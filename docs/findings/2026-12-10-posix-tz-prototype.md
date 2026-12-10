@@ -1,23 +1,23 @@
-# POSIX の TZ の書式を時計の指定として受ける試作 (ts)
+# POSIX の TZ 書式を時計の指定として扱う試作 (ts)
 
-調査日: 2026-12-10。仕様のリポの `docs/issue/2026-12-10-posix-tz-format.md` で、POSIX の TZ の書式 (`JST-9`、`EST5EDT,M3.2.0,M11.1.0` など) を、tz を単体で受ける所 (コンテキスト文字列と Context の `tz`、実行環境の環境変数 `TZ`) で受ける方向が決まった。その材料として、この実装で試作し、費用と成り立ち方を確かめた。本線には入れていない (`src/`、`test/` は変えていない)。
+調査日: 2026-12-10。仕様リポジトリの `docs/issue/2026-12-10-posix-tz-format.md` で、POSIX の TZ 書式（`JST-9`、`EST5EDT,M3.2.0,M11.1.0` など）を、タイムゾーン指定を受け取る箇所（コンテキスト文字列と `Context` の `tz`、実行環境の環境変数 `TZ`）で受理する方向が決まった。その判断材料として本実装で試作を行い、コストと実現性を検証した。本線には取り込んでいない（`src/` と `test/` は未変更）。
 
 ## 結論
 
-- 段階 A (夏時間の無い形だけ) は小さい。テスト以外のコードが 28 行増え、`parseTimeRange` だけの bundle は minify 後で 576 byte (gzip 後 173 byte) 増える。既存のテストはすべて通る
-- 段階 B (規則つきの形も) は、テスト以外のコードが 113 行増え、`parseTimeRange` だけの bundle は minify 後で 2,166 byte (gzip 後 789 byte) 増える。既存の bundle の検査の上限 (20,199 byte) を超える。規則の計算は自前で持つ (go のように標準の手段へ任せる道が JS には無い)
-- 規則の計算は、ある時点の UTC の年の前後を含む 4 年分の切り替わりを時点で比べる形にした。macOS の libc とは、libc が受ける規則のすべてで 1970 年以降が一致した。glibc と musl とは、UTC の年の境目をまたぐ切り替えと 1 年中夏時間の形の年の初めで割れる (glibc と musl の側が go と同じ結果)
-- 実行環境の `TZ` を自分で読んで既定の時計にする形は成り立つ。ただし、それをすると timeform の時計と実行環境の `Date` や `Intl` の時計が食い違う場面が増える。bun は `TZ=JST-9` を UTC として動き、bun と node のどちらも `TZ=XXX-01:30` や規則つきの形をシステムの時計として動く。timeform だけが POSIX どおりのオフセットを使うことになる
-- Deno は、`--allow-env` 無しで `process.env.TZ` を読むと `NotCapable` を throw する。試作はこれを捕まえていないので、Deno では `resolveContext()` が既定のままでも throw する。本線に入れるなら読み取りを try で囲む必要があり、対話の実行では環境変数を読む許可を利用者に尋ねる prompt が出る
-- いちばんの論点は、名前と POSIX の書式の読み分けの順 (仕様の issue の 1)。結果は今の tz のデータベースの範囲では変わらないが、費用が大きく変わる。名前を先に引くと、POSIX の書式の値のたびに `Intl` の失敗 (node で約 17 µs) を払い、実行環境の `TZ` が POSIX の書式だと既定のコンテキストを作るたびにそれを払う (node で 153 ns から 18.8 µs)。POSIX の書式を先に読めば 0.2 µs 前後で済む
+- 段階 A（夏時間のない形式のみ）は小規模に収まる。テスト以外のコード増加は 28 行で、`parseTimeRange` 単体の bundle 増加は minify 後 576 byte（gzip 後 173 byte）にとどまる。既存テストはすべて通る。
+- 段階 B（夏時間の規則付き形式も含む）はテスト以外のコードが 113 行増え、`parseTimeRange` 単体の bundle は minify 後で 2,166 byte（gzip 後 789 byte）増えるため、既存の bundle 検査の上限（20,199 byte）を超える。JS には go のように標準機能へ委ねる手段がないため、規則の計算は自前で持つ必要がある。
+- 規則の計算は、対象時点の UTC 年の前後を含む 4 年分の切り替え時点を並べて比較する方式とした。macOS の libc とは、libc が受理する全規則で 1970 年以降の結果が一致した。一方、glibc と musl とは、UTC の年境界をまたぐ切り替えと、1 年中夏時間の形式における年初の挙動で結果が分かれる（glibc と musl 側が go と同じ結果になる）。
+- 実行環境の `TZ` を自前で読んで既定の時計とする構成は成り立つ。ただし、timeform の時計と実行環境の `Date` や `Intl` の時計が食い違う場面が増える。bun は `TZ=JST-9` を UTC として動き、bun と node のどちらも `TZ=XXX-01:30` や規則付き形式をシステムの時計として動くため、timeform だけが POSIX どおりのオフセットを使う状態になる。
+- Deno は、`--allow-env` なしで `process.env.TZ` を読むと `NotCapable` を throw する。試作ではこれを捕捉していないため、Deno では既定のまま `resolveContext()` を呼んでも throw する。本線へ入れるなら読み取りを `try` で囲む必要があり、対話実行では環境変数の読み取り許可を利用者に尋ねる prompt が表示される。
+- 最大の論点は、タイムゾーン名と POSIX 書式の読み分け順である（仕様 issue の論点 1）。現在の tz データベースの範囲ではどちらの順でも結果は変わらないが、コストが大きく異なる。名前を先に引くと、POSIX 書式の値のたびに `Intl` の失敗（node で約 17 µs）を払い、実行環境の `TZ` が POSIX 書式の場合は既定コンテキストを作成するたびにそれを払う（node で 153 ns から 18.8 µs）。POSIX 書式を先に読めば 0.2 µs 前後で済む。
 
 ## 試作の形
 
-- 新しいモジュール `posix-tz.ts` に、POSIX の書式を読む `parsePosixTz` と、ある時点のオフセットを求める `posixOffsetAt` を置いた (段階 A は `parsePosixTz` が固定のオフセットを返すだけ)
-- `offset.ts` の `zoneOffsetAt` (タイムゾーン名を `Intl` で引く) の外側に `clockOffsetAt` を置き、名前を先に引いて、引けなければ POSIX の書式として読む。`context.ts` は `zoneOffsetAt` の代わりに `clockOffsetAt` を呼ぶ。照合で食い違った時の理由コードはタイムゾーン名と同じ `context_tz_name_mismatch`
-- 実行環境の時計は `localClock()` にまとめた。環境変数 `TZ` が POSIX の書式で、タイムゾーン名として引けなければ、自分で読んだ規則を使い、それ以外は今までどおり `getTimezoneOffset()` を使う。`localOffset()` (既定の時計と、`formatTimestamp` で offset を省いた時) と `hasLocalOffsetChange` がこれを使う。`tz` が null で `offset` に値がある時の照合も、`TZ` が POSIX の書式ならその規則で照合する
-- 受ける形は POSIX.1-2024 (Issue 8) の範囲に絞った。std と dst は 3 文字以上 (`<...>` の中は英数字と `+` `-`)、オフセットの時は 0〜24、切り替わりの時刻の時は -167〜167 で符号つき、時刻を省けば 02:00:00。timeform のオフセットの範囲 (±23:59:59) を超えるもの (時が 24) は読まない。規則の無い夏時間の形 (`EST5EDT`)、先頭の `:`、`;` の区切りも読まない。読めない値は今までどおり調べられない名前になる
-- 決まり (BigInt を使わない、class を足さない、最上位に関数呼び出しを置かない、`as`、`any`、`!` を使わない) は守った。最上位に置いたのは正規表現のリテラルだけ
+- 新モジュール `posix-tz.ts` を追加し、POSIX 書式を解析する `parsePosixTz` と、ある時点のオフセットを求める `posixOffsetAt` を配置した（段階 A では `parsePosixTz` が固定オフセットを返すのみ）。
+- `offset.ts` の `zoneOffsetAt`（タイムゾーン名を `Intl` で引く関数）の外側に `clockOffsetAt` を設け、まず名前を引き、引けなければ POSIX 書式として読む構成とした。`context.ts` は `zoneOffsetAt` の代わりに `clockOffsetAt` を呼ぶ。照合で食い違ったときの理由コードはタイムゾーン名と同じ `context_tz_name_mismatch` を使う。
+- 実行環境の時計は `localClock()` に集約した。環境変数 `TZ` が POSIX 書式であり、かつタイムゾーン名として引けない場合は自前で解析した規則を使い、それ以外は従来どおり `getTimezoneOffset()` を使う。`localOffset()`（既定の時計および `formatTimestamp` で `offset` を省略したとき）と `hasLocalOffsetChange` がこれを利用する。`tz` が `null` で `offset` に値があるときの照合でも、`TZ` が POSIX 書式であればその規則で照合する。
+- 受理する形式は POSIX.1-2024 (Issue 8) の範囲に絞った。std と dst は 3 文字以上（`<...>` の中は英数字と `+`、`-`）、オフセットの時は 0〜24、切り替え時刻の時は符号付きの -167〜167 で、時刻を省略した場合は 02:00:00 とする。timeform のオフセット範囲（±23:59:59）を超えるもの（時が 24）は受理しない。規則のない夏時間形式（`EST5EDT`）、先頭の `:`、`;` 区切りも受理せず、解釈できない値は従来どおり「調べられない名前」として扱う。
+- 既存の実装規約（`BigInt` を使わない、クラスを追加しない、トップレベルに関数呼び出しを置かない、`as`、`any`、`!` を使わない）は遵守した。トップレベルに置いたのは正規表現リテラルのみ。
 
 ## 実測
 
@@ -31,11 +31,11 @@
 | 段階 A | 1,757 (+28) | 1,774 (+38) |
 | 段階 B | 1,842 (+113) | 1,916 (+180) |
 
-段階 B の内訳は `posix-tz.ts` が 95 行、`offset.ts` が +16 行、`local.ts` が +2 行。
+段階 B の内訳は `posix-tz.ts` が 95 行、`offset.ts` が +16 行、`local.ts` が +2 行である。
 
 ### bundle の大きさ
 
-`bun build --minify --format=esm --target=browser` (bun 1.4.4) の出力の byte 数と、それを `gzip -9` にかけた byte 数。括弧の中は今の実装との差。「B、POSIX が先」は、段階 B の読み分けの順を逆にした (POSIX の書式を先に読み、読めなければ名前を引く) 形。
+`bun build --minify --format=esm --target=browser`（bun 1.4.4）の出力 byte 数と、それを `gzip -9` で圧縮した byte 数を示す。括弧内は今の実装との差である。「B、POSIX が先」は、段階 B の読み分け順を逆にした構成（POSIX 書式を先に読み、読めなければ名前を引く）を指す。
 
 | export | 今の実装 | 段階 A | 段階 B | B、POSIX が先 |
 |---|---|---|---|---|
@@ -44,11 +44,11 @@
 | `formatTimestamp` | 1,725 / 874 | 2,837 (+1,112) / 1,317 (+443) | 4,604 (+2,879) / 2,050 (+1,176) | 3,887 (+2,162) / 1,744 (+870) |
 | 全部 | 37,198 / 12,705 | 37,727 (+529) / 12,877 (+172) | 39,317 (+2,119) / 13,489 (+784) | 39,183 (+1,985) / 13,458 (+753) |
 
-`formatTimestamp` は、offset を省いた時に実行環境の時計を使うので、`TZ` を読むコードと POSIX の書式を読むコードが入る。名前を先に引く形では、`TZ` がタイムゾーン名かを確かめるために `Intl` でオフセットを引くコード (`zoneOffsetAt`) も入る。今の実装の 2.7 倍 (POSIX が先なら 2.3 倍) になる。
+`formatTimestamp` は `offset` を省略したときに実行環境の時計を使うため、`TZ` を読むコードと POSIX 書式を解析するコードが bundle に入る。名前を先に引く構成では、`TZ` がタイムゾーン名かを確認するために `Intl` でオフセットを引くコード（`zoneOffsetAt`）も入るため、今の実装の 2.7 倍（POSIX が先なら 2.3 倍）になる。
 
 ### 所要時間
 
-`resolveContext` を 1 回呼ぶ時間 (ns)。100 ms 以上回した 5 回の中央値。macOS (arm64)、bun 1.4.4 と node 26.13.1 の順に「bun / node」で書く。実行環境の `TZ` は未設定 (システムは Asia/Tokyo)。揺れは ±10% 程度。
+`resolveContext` を 1 回呼ぶのに要する時間（ns）。100 ms 以上回した 5 回の中央値で、macOS (arm64) の bun 1.4.4 と node 26.13.1 の結果を「bun / node」の順に示す。実行環境の `TZ` は未設定（システムは Asia/Tokyo）。測定の揺れは ±10% 程度である。
 
 | Context | 今の実装 | 段階 A | 段階 B | B、POSIX が先 |
 |---|---|---|---|---|
@@ -59,21 +59,21 @@
 | `tz: '+09:00'` | 147 / 177 | 138 / 164 | 147 / 163 | 138 / 160 |
 | 省略 | 127 / 153 | 136 / 327 | 137 / 328 | 135 / 327 |
 
-実行環境の `TZ` を変えた時の、省略の場合。
+実行環境の `TZ` を変更した場合の、`Context` 省略時の結果は以下のとおり。
 
 | `TZ` | 今の実装 | 段階 A | 段階 B | B、POSIX が先 |
 |---|---|---|---|---|
 | `Asia/Tokyo` | 126 / 149 | 148 / 349 | 200 / 396 | 194 / 411 |
 | `JST-9` | 116 / 153 | 1,041 / 18,754 | 1,129 / 18,813 | 219 / 415 |
 
-- POSIX の書式の `tz` は、名前を先に引くと、時間の大半が `Intl` で名前を引いて失敗する分になる (bun で約 1 µs、node で約 17 µs)。今の実装でも、調べられない名前として同じ失敗を払っている
-- POSIX の書式を読む分そのものは、夏時間の無い形で 0.2 µs 前後、規則つきの形で bun 1.9 µs、node 3.8 µs (4 年分の切り替わりを `Date` で求めるため)
-- 省略の場合、node は `process.env.TZ` を読むだけで約 170 ns 増える (bun はほぼ増えない)。`TZ=JST-9` で名前を先に引く形は、作るたびに `Intl` の失敗を払う。キャッシュは入れていない
-- Linux では測っていない
+- POSIX 書式の `tz` では、名前を先に引くと所要時間の大半を `Intl` の検索失敗が占める（bun で約 1 µs、node で約 17 µs）。今の実装でも、調べられない名前として同じ失敗コストを払っている。
+- POSIX 書式の解析そのものの時間は、夏時間のない形式で 0.2 µs 前後、規則付き形式で bun 1.9 µs、node 3.8 µs である（4 年分の切り替え時点を `Date` で求めるため）。
+- `Context` 省略時は、node では `process.env.TZ` を読むだけで約 170 ns 増える（bun ではほぼ増えない）。`TZ=JST-9` で名前を先に引く構成では、コンテキストを作成するたびに `Intl` の失敗コストを払う（キャッシュは入れていない）。
+- Linux 環境での所要時間は測定していない。
 
-### 実行環境の TZ が POSIX の書式の時に読める値
+### 実行環境の TZ が POSIX 書式のときに読める値
 
-`process.env.TZ` は、どの実行環境でも設定したとおりの文字列が読めた。下の表は `new Date().getTimezoneOffset()` から求めたオフセット (分、東が正) と、`Intl.DateTimeFormat().resolvedOptions().timeZone` の値。システムの時計は、macOS では Asia/Tokyo、Linux の container では `/etc/localtime` を Asia/Tokyo に向けて区別した。
+`process.env.TZ` は、どの実行環境でも設定どおりの文字列が取得できた。下の表は `new Date().getTimezoneOffset()` から求めたオフセット（分、東が正）と、`Intl.DateTimeFormat().resolvedOptions().timeZone` の値をまとめたものである。システムの時計は、macOS では Asia/Tokyo、Linux container では `/etc/localtime` を Asia/Tokyo に向けて区別した。
 
 | `TZ` | bun | node |
 |---|---|---|
@@ -93,16 +93,16 @@
 | `:Europe/Berlin` | 冬 +60、夏 +120、`Europe/Berlin` | 冬 +60、夏 +120、`Europe/Berlin` |
 | `Foo/Bar` | 0、`UTC` | 0、`undefined` |
 
-- 確かめた実行環境は、macOS の bun 1.4.4 と node 26.13.1、Linux (arm64) の container の `oven/bun:1.4.4` と `node:26-slim` (node 26.15.0)。表の値は macOS と Linux で同じだった
-- `Intl.DateTimeFormat` に `timeZone` として渡すと、`EST5EDT` と `GMT0` などのタイムゾーン名でもある値を除いて、どの POSIX の書式も bun と node の両方で RangeError になる。先頭に `:` を付けた `:Europe/Berlin` も RangeError (実行環境の `TZ` としては読まれるのに)
-- `Intl` の既定のタイムゾーンのオフセット (`timeZone` を指定しない `formatToParts`) は、どの場合も `getTimezoneOffset()` と同じ値だった。node が `JST-9` を読んだ時も、名前は `undefined` だがオフセットは +540 で返る
-- container から `/usr/share/zoneinfo` と `/etc/localtime` を消しても、`Europe/Berlin` などの名前は bun と node の両方で引けた (ICU がデータを持っている)。この状態では `TZ=EST5EDT,M3.2.0,M11.1.0` が bun と node の両方で America/New_York として読まれた (冬 -300、夏 -240)
-- Deno 2.9.8 (macOS) は node と同じく `TZ=JST-9` を +540、名前 `undefined` として読む。`--allow-env` 無しで `process.env.TZ` を読むと `NotCapable` を throw する
-- ブラウザの代わりに、bun と node で `globalThis.process` を消して試作の bundle を読み込んだ。`TZ` は読まれず、今までどおり `getTimezoneOffset()` の値になった
+- 確認した実行環境は、macOS の bun 1.4.4 と node 26.13.1、Linux (arm64) の container である `oven/bun:1.4.4` と `node:26-slim`（node 26.15.0）。表の値は macOS と Linux で一致した。
+- `Intl.DateTimeFormat` の `timeZone` に渡すと、`EST5EDT` や `GMT0` のようにタイムゾーン名としても存在する値を除き、いずれの POSIX 書式も bun と node の両方で `RangeError` になる。先頭に `:` を付けた `:Europe/Berlin` も、実行環境の `TZ` としては解釈されるにもかかわらず `RangeError` になる。
+- `Intl` の既定タイムゾーンのオフセット（`timeZone` を指定しない `formatToParts`）は、どの場合も `getTimezoneOffset()` と一致した。node が `JST-9` を読んだときも、名前は `undefined` だがオフセットは +540 が返る。
+- container から `/usr/share/zoneinfo` と `/etc/localtime` を削除しても、`Europe/Berlin` などの名前は bun と node の両方で引けた（ICU が独自にデータを持っているため）。この状態では `TZ=EST5EDT,M3.2.0,M11.1.0` が bun と node の両方で America/New_York として解釈された（冬 -300、夏 -240）。
+- Deno 2.9.8 (macOS) は node と同じく `TZ=JST-9` を +540、名前 `undefined` として解釈する。`--allow-env` なしで `process.env.TZ` を読むと `NotCapable` を throw する。
+- ブラウザ環境の代替として、bun と node で `globalThis.process` を削除して試作の bundle を読み込んだ。`TZ` は読まれず、従来どおり `getTimezoneOffset()` の値になった。
 
 ### 規則の計算の照合
 
-規則の計算 (`posixOffsetAt`) を、次の 17 個の値で各実装と比べた。
+規則の計算（`posixOffsetAt`）を、次の 17 個の値で各実装と照合した。
 
 ```text
 JST-9
@@ -124,8 +124,8 @@ XXX-14YYY-14:30,J365/167,J1/-167
 XXX-12YYY-13,0/-24,365/24
 ```
 
-- macOS の libc: python3 の `time.tzset()` と `time.localtime().tm_gmtoff` で、1901、1950、1969、1970、2000、2025〜2028、2037、2100 の各年の前後 2 日を含む 15 分おき (1970 年以降で 4,820,928 点) を比べた
-- glibc 2.41 (`node:26-slim`) と musl (Alpine 3.22): 試作の結果でオフセットが変わる前後の 662 点を、それぞれの `date` で比べた
+- macOS の libc: python3 の `time.tzset()` と `time.localtime().tm_gmtoff` を使い、1901、1950、1969、1970、2000、2025〜2028、2037、2100 の各年の前後 2 日を含む 15 分おき（1970 年以降で 4,820,928 点）を比較した。
+- glibc 2.41（`node:26-slim`）と musl (Alpine 3.22): 試作結果でオフセットが変わる前後の 662 点を、それぞれの `date` で比較した。
 
 | 値の種類 | macOS の libc | glibc | musl |
 |---|---|---|---|
@@ -137,68 +137,68 @@ XXX-12YYY-13,0/-24,365/24
 | 1 年中夏時間 (`EST5EDT,0/0,J365/25` の年の初めの 5 時間) | 一致 (1970-01-01 の 5 時間だけ標準時) | 標準時 | 標準時 |
 | 切り替わりが年をまたいで重なる値 (時刻が 100 時以上や `0/-24,365/24`) | 値ごと読まずに UTC | 割れる | 割れる |
 
-UTC の年の境目をまたぐ切り替えと 1 年中夏時間の年の初めでは、glibc と musl が go の標準ライブラリと同じ結果を返し、試作と macOS の libc は POSIX の文から手で求めた値 (1 年中夏時間の形は POSIX の例そのもの) を返す。
+UTC の年境界をまたぐ切り替えと、1 年中夏時間の形式における年初では、glibc と musl が go の標準ライブラリと同じ結果を返し、試作と macOS の libc は POSIX の条文から手で求めた値（1 年中夏時間の形式は POSIX の例そのもの）を返す。
 
-仕様の issue に rs が記録した 2 つの値も試した。
+仕様の issue に rs が記録した 2 つの値も検証した。
 
 | 値 | 試作 | macOS の libc | rs の記録 |
 |---|---|---|---|
 | `EST5EDT,J180/1,J180/2` (開始と終了が同じ時点) | 通年の標準時 | 通年の標準時 | rs と参照実装は通年の夏時間、tz-rs は通年の標準時 |
 | `EST5EDT,0/0,365/1` | うるう年の 12-31T05:00Z から翌年の 1-1T05:00Z までだけ標準時、ほかは夏時間 | 試作と同じ | rs と参照実装は切り替えの無い年に前の状態が続く |
 
-試作は、同じ時点の切り替えを「後の年を優先し、同じ年なら終了を優先する」としている。そのため、開始と終了が同じ時点だと終了が勝って通年の標準時になる。
+試作では、同一時点の切り替えについて「後の年を優先し、同じ年なら終了を優先する」としている。そのため、開始と終了が同じ時点になる場合は終了が優先され、通年の標準時になる。
 
-### 名前と POSIX の書式の両方として読める値
+### 名前と POSIX 書式の両方として読める値
 
-macOS の `/usr/share/zoneinfo` のファイル名、`node:26-slim` の `tzdata.zi` の Zone と Link の名前、`Intl.supportedValuesOf('timeZone')` を合わせた 604 個の名前のうち、試作の `parsePosixTz` が読めるのは `GMT0`、`GMT+0`、`GMT-0` の 3 つだけで、どれも名前としても POSIX の書式としても +00:00 になった。規則の無い夏時間の名前 (`EST5EDT`、`CST6CDT`、`MST7MDT`、`PST8PDT`) は、試作が POSIX の書式として読まないので当たらない。
+macOS の `/usr/share/zoneinfo` のファイル名、`node:26-slim` の `tzdata.zi` にある Zone と Link の名前、および `Intl.supportedValuesOf('timeZone')` を合わせた 604 個の名前のうち、試作の `parsePosixTz` が受理するのは `GMT0`、`GMT+0`、`GMT-0` の 3 つだけであった。いずれも名前としても POSIX 書式としても +00:00 になる。規則のない夏時間名（`EST5EDT`、`CST6CDT`、`MST7MDT`、`PST8PDT`）は試作が POSIX 書式として受理しないため該当しない。
 
 ## 既存のテスト
 
-写しの中で `bun test` を通した。
+試作の写しの中で `bun test` を実行した。
 
-- 段階 A: 840 件がそのまま通り、POSIX の書式のテスト 23 件を足して 863 件が通る
-- 段階 B: POSIX の書式のテスト 53 件を足して 890 件が通り、3 件が落ちる。動きを意図して変えたためで、テストは書き換えていない
-  - fixture の `ctx-posix-tz-ignored` (`offset=+00:00,tz=EST5EDT,M3.2.0,M11.1.0` が時計として読まれて照合され、`invalid_context` になる)
-  - `test/context.test.ts` の `tz=EST5EDT,M3.2.0,M11.1.0` が `context_tz_without_offset` になること (作成時点のオフセットが決まるようになった)
-  - `test/bundle.test.ts` の `parseTimeRange` の上限 (20,199 byte に対して 20,528 byte)
+- 段階 A: 既存 840 件がそのまま通り、POSIX 書式のテスト 23 件を加えて計 863 件が通った。
+- 段階 B: POSIX 書式のテスト 53 件を加えて 890 件が通り、3 件が失敗した。いずれも挙動を意図して変えた箇所であり、既存テストは書き換えていない。
+  - fixture の `ctx-posix-tz-ignored`（`offset=+00:00,tz=EST5EDT,M3.2.0,M11.1.0` が時計として解釈されて照合され、`invalid_context` になる）
+  - `test/context.test.ts` の `tz=EST5EDT,M3.2.0,M11.1.0` が `context_tz_without_offset` になるケース（作成時点のオフセットが決まるようになったため）
+  - `test/bundle.test.ts` の `parseTimeRange` の上限（20,199 byte に対して 20,528 byte）
 
-足したテストは、夏時間の切り替えの前後 (北半球で 3 月と 11 月、最後の日曜の `M3.5.0`)、南半球 (start が end より後)、`<...>` の名前、秒まであるオフセット、`Jn` と `n` の閏日の扱い、負の時刻と 24 時を超える時刻、UTC の年の境目をまたぐ切り替え、1 年中夏時間、1970 年より前と年 1、形の誤り 27 種、Context とコンテキスト文字列の `tz`、実行環境の `TZ` (既定の時計、`formatTimestamp`、`hasLocalOffsetChange`、`tz` が null の照合)。段階 B のテストは Linux の container (`oven/bun:1.4.4`) でも 53 件が通った。
+追加したテストの対象は、夏時間の切り替え前後（北半球の 3 月と 11 月、最終日曜の `M3.5.0`）、南半球（start が end より後）、`<...>` 形式の名前、秒まであるオフセット、`Jn` と `n` における閏日の扱い、負の時刻と 24 時を超える時刻、UTC の年境界をまたぐ切り替え、1 年中夏時間、1970 年より前と年 1、構文の誤り 27 種、`Context` とコンテキスト文字列の `tz`、および実行環境の `TZ`（既定の時計、`formatTimestamp`、`hasLocalOffsetChange`、`tz` が `null` のときの照合）である。段階 B の追加テスト 53 件は Linux container（`oven/bun:1.4.4`）でもすべて通った。
 
 ## 仕様の issue の「決める必要がある点」への事実
 
 ### 1. 読み分けの順
 
-- POSIX.1-2024 の TZ の節は、3 つ目の形を「最初の文字が `:` でなく、値が 2 つ目の形の構文に合わない場合」としている ("If TZ is of the third format (that is, if the first character is not a <colon> and the value does not match the syntax ...")。POSIX の書式が先。POSIX.1-2017 (Issue 7) には地名の形が無く、`:` で始まる形と POSIX の書式の 2 つだけ
-- 今の tz のデータベースの範囲では、規則の無い夏時間の形を受けない限り、どちらの順でも結果は同じ (両方として読める名前は `GMT0`、`GMT+0`、`GMT-0` だけで、どちらでも +00:00)
-- TypeScript では費用が変わる。名前を先に引くと、POSIX の書式の値のたびに `Intl` の失敗を払う (bun 約 1 µs、node 約 17 µs)。実行環境の `TZ` が POSIX の書式だと、既定のコンテキストを作るたびにこれを払う (node で 153 ns → 18.8 µs)。POSIX の書式を先に読むと、夏時間の無い形で 0.2 µs 前後になる
-- bundle も変わる。名前を先に引くと、実行環境の `TZ` が名前かを確かめるために `Intl` を使うコードが `formatTimestamp` に入る (4,604 byte と 3,887 byte)
-- 利用者が書くコードはどちらの順でも変わらない
+- POSIX.1-2024 の TZ の節は、3 つ目の形式を「最初の文字が `:` でなく、値が 2 つ目の形式の構文に合わない場合」と定義している（"If TZ is of the third format (that is, if the first character is not a <colon> and the value does not match the syntax ...)"）。すなわち POSIX 書式が先になる。POSIX.1-2017 (Issue 7) には地名の形式がなく、`:` で始まる形式と POSIX 書式の 2 つだけである。
+- 現在の tz データベースの範囲では、規則のない夏時間形式を受理しない限り、どちらの順でも結果は変わらない（両方で解釈できる名前は `GMT0`、`GMT+0`、`GMT-0` のみで、いずれも +00:00）。
+- TypeScript 実装ではコストが変わる。名前を先に引くと、POSIX 書式の値のたびに `Intl` の失敗コスト（bun 約 1 µs、node 約 17 µs）を払う。実行環境の `TZ` が POSIX 書式の場合は、既定コンテキストを作るたびにこれを払うことになる（node で 153 ns → 18.8 µs）。POSIX 書式を先に読めば、夏時間のない形式で 0.2 µs 前後に収まる。
+- bundle サイズも変わる。名前を先に引く構成では、実行環境の `TZ` が名前かを確認するために `Intl` を使うコードが `formatTimestamp` に入る（4,604 byte と 3,887 byte の差）。
+- 利用者が書くコードはどちらの順でも変わらない。
 
 ### 2. 受ける形の範囲
 
-- オフセットの時: POSIX は 0〜24。timeform のオフセットは ±23:59:59 までなので、時が 24 のオフセットは timeform の値として表せない。node は `TZ=XXX-24` を +24:00、`TZ=XXX-25` を +25:00 として読む (bun は UTC)
-- 切り替わりの時刻: POSIX.1-2024 は時を 0〜167 とし、`-` で前の日へ数える。POSIX.1-2017 は符号を認めず、時の範囲はオフセットと同じ。macOS の libc は負の時刻を含む値を丸ごと読まずに UTC にし、glibc と musl は読む。24 時を超える時刻は 3 つとも読む
-- 実行環境が自分で読む範囲は狭い。node が読むのは時だけの形 (`JST-9`、`XXX+3`) で、分まで書いた形 (`IST-5:30`)、`<...>` の名前、規則つきの形はシステムの時計になる。bun はどれも読まない
-- 先頭の `:` は、実行環境の `TZ` としては bun と node の両方が名前として読む (`:Europe/Berlin` は Europe/Berlin)。`Intl` に `timeZone` として渡すと RangeError。試作は `tz` の値としては読まず (調べられない名前)、実行環境の `TZ` の場合は実行環境に任せる (今の実装と同じ)
-- std と dst の長さの上限 (`TZNAME_MAX`) は試作では検査していない
+- オフセットの時: POSIX では 0〜24 だが、timeform のオフセットは ±23:59:59 までのため、時が 24 のオフセットは timeform の値として表現できない。node は `TZ=XXX-24` を +24:00、`TZ=XXX-25` を +25:00 として解釈する（bun は UTC）。
+- 切り替え時刻: POSIX.1-2024 は時を 0〜167 とし、`-` で前の日へ数える。POSIX.1-2017 は符号を認めず、時の範囲はオフセットと同じである。macOS の libc は負の時刻を含む値を丸ごと読まずに UTC にするが、glibc と musl は解釈する。24 時を超える時刻は 3 つとも解釈する。
+- 実行環境が自力で解釈できる範囲は狭い。node が読むのは時だけの形式（`JST-9`、`XXX+3`）に限られ、分まで書いた形式（`IST-5:30`）、`<...>` 形式の名前、規則付き形式はシステムの時計になる。bun はいずれも読まない。
+- 先頭の `:` は、実行環境の `TZ` としては bun と node の両方が名前として解釈する（`:Europe/Berlin` は Europe/Berlin）が、`Intl` の `timeZone` に渡すと `RangeError` になる。試作では `tz` の値としては受理せず（調べられない名前扱い）、実行環境の `TZ` の場合は実行環境に任せる（今の実装と同じ）。
+- std と dst の長さ上限（`TZNAME_MAX`）は試作では検査していない。
 
 ### 3. 規則の計算が実装で違う時点
 
-- TypeScript には POSIX の規則を計算する標準の手段が無い (`Intl` は RangeError)。計算は自前で持つので、どの結果を正とするかは実装の選び方で決まる
-- 試作は、t の UTC の年の前後を含む 4 年分 (前の 2 年と次の 1 年) の切り替わりを時点で並べ、t 以前で最後のものに従う。この形だと、UTC の年の境目をまたぐ切り替えと 1 年中夏時間の形が特別な扱い無しに POSIX の文どおりになり、1970 年より前も同じ式で計算する (年 1 まで)
-- 照合の結果は上の「規則の計算の照合」のとおり。試作と macOS の libc は、go の標準ライブラリと POSIX が違う 3 つの時点のうち、年の境目と 1 年中夏時間の 2 つで POSIX の側、glibc と musl は go の側。1970 年より前は、macOS の libc と glibc が規則を使わず、musl と試作は使う
-- 開始と終了が同じ時点の値 (`EST5EDT,J180/1,J180/2`) は、試作と macOS の libc が通年の標準時、rs の記録では rs と参照実装が通年の夏時間。同じ時点の切り替えの優先を変えれば試作も夏時間にできる (1 行の比較の変更)
+- TypeScript には POSIX 規則を計算する標準の手段がない（`Intl` は `RangeError`）。計算を自前で持つため、どの結果を正とするかは実装の選択で決まる。
+- 試作では、`t` の UTC 年の前後を含む 4 年分（前 2 年と次 1 年）の切り替え時点を並べ、`t` 以前で最後のものに従う。この方式なら、UTC の年境界をまたぐ切り替えと 1 年中夏時間の形式が特別な扱いなしに POSIX の条文どおりになり、1970 年より前も同じ式で計算できる（年 1 まで）。
+- 照合結果は上の「[規則の計算の照合](#規則の計算の照合)」のとおりである。go の標準ライブラリと POSIX が異なる 3 つの時点のうち、年境界と 1 年中夏時間の 2 つでは試作と macOS の libc が POSIX 側、glibc と musl が go 側になる。1970 年より前は macOS の libc と glibc が規則を使わず、musl と試作は規則を使う。
+- 開始と終了が同じ時点になる値（`EST5EDT,J180/1,J180/2`）では、試作と macOS の libc が通年の標準時になるのに対し、rs の記録では rs と参照実装が通年の夏時間になる。同一時点の切り替えの優先を変えれば、試作も夏時間にできる（比較 1 行の変更）。
 
-### 4. POSIX の書式らしいのに誤っている値
+### 4. POSIX 書式らしいのに誤っている値
 
-- 試作は調べられない名前として扱う。`offset` が無ければ `context_tz_without_offset`、あれば照合せずにその `offset` を使う。今の実装とまったく同じ動き
-- 実行環境の `TZ` では、`JST-9JDT` や `JST-25` は bun と node の両方でシステムの時計か UTC になる (エラーにはならない)。試作の既定の時計もそれに従う (`getTimezoneOffset()`)。実行環境の `TZ` の誤りを timeform のエラーにするなら、既定のコンテキストを作るすべての呼び出し (`ctx` を省いた `parseTimeRange` なども) が throw するようになる
-- エラーにする場合、「POSIX の書式らしい」の判定を `parsePosixTz` とは別に持つ必要がある (読めなかった理由を区別していないため)
+- 試作では調べられない名前として扱う。`offset` がなければ `context_tz_without_offset` となり、あれば照合せずにその `offset` を使う。今の実装とまったく同じ動きである。
+- 実行環境の `TZ` では、`JST-9JDT` や `JST-25` は bun と node の両方でシステムの時計または UTC になる（エラーにはならない）。試作の既定の時計もこれに従う（`getTimezoneOffset()`）。実行環境の `TZ` の誤りを timeform のエラーとする場合、既定コンテキストを作るすべての呼び出し（`ctx` を省略した `parseTimeRange` なども含む）が throw するようになる。
+- エラーにする場合は、「POSIX 書式らしい」という判定を `parsePosixTz` とは別に持つ必要がある（現在は読めなかった理由を区別していないため）。
 
-### 5. 実行環境の TZ が POSIX の書式の時を「調べられる」とするか
+### 5. 実行環境の TZ が POSIX 書式のときを「調べられる」とするか
 
-- 今の TypeScript の実装は、`Intl` がある限り実行環境の時計を「調べられる」として照合している。`Intl` の既定のタイムゾーンは、実行環境が `TZ` を読めなかった時も何かのオフセット (bun なら UTC、node ならシステムの時計) を返すため。そのため `TZ=UTC0` で `offset=+09:00,tz=` は、今の実装ですでに `context_local_offset_mismatch` になる (bun と node の両方で実測)。go の試作で起きた「照合なしの通過から `invalid_context` に変わる」は TypeScript では起きない
-- 試作で変わるのは、何と照合するか。今の実装と試作で、`now=2026-01-15T00:00Z` の `offset=<値>,tz=` を解決した結果 (macOS、システムは Asia/Tokyo):
+- 今の TypeScript 実装は、`Intl` がある限り実行環境の時計を「調べられる」として照合している。実行環境が `TZ` を読めなかった場合でも、`Intl` の既定タイムゾーンが何らかのオフセット（bun なら UTC、node ならシステムの時計）を返すためである。したがって `TZ=UTC0` で `offset=+09:00,tz=` を渡すと、今の実装ですでに `context_local_offset_mismatch` になる（bun と node の両方で実測）。go の試作で起きた「照合なしの通過から `invalid_context` に変わる」動きは TypeScript では起きない。
+- 試作で変わるのは照合対象である。今の実装と試作で、`now=2026-01-15T00:00Z` の `offset=<値>,tz=` を解決した結果は以下のとおり（macOS、システムは Asia/Tokyo）。
 
 | `TZ` | 実行環境 | 今の実装で通る `offset` | 試作で通る `offset` | `new Date(0).getHours()` |
 |---|---|---|---|---|
@@ -208,24 +208,35 @@ macOS の `/usr/share/zoneinfo` のファイル名、`node:26-slim` の `tzdata.
 | `XXX-01:30` | bun、node | `+09:00` | `+01:30` | 9 |
 | `EST5EDT,M3.2.0,M11.1.0` | bun、node | `+09:00` | `-05:00` | 9 |
 
-- 試作では、bun の `TZ=JST-9`、両方の `TZ=XXX-01:30` と規則つきの形で、timeform の既定の時計と `Date` の時計が食い違う。`formatTimestamp(0)` は `1970-01-01T09:00:00+09:00` (`TZ=JST-9`) を返すが、利用者が同じプロセスで `new Date(0).getHours()` を表示すると 0 になる。TypeScript から実行環境の `Date` の時計を差し替える手段は無い
-- 実行環境の値を優先し、実行環境が読めなかった時だけ自分で読む形も考えられるが、読めなかったことを見分ける手がかりが弱い。bun は `resolvedOptions().timeZone` が `UTC` になるので `TZ` が UTC を表さない時に見分けられる。システムの時計になる場合は `TZ` を設定しない時と区別できない。この形は試作していない
-- ブラウザでは `process` が無いので `TZ` は読まれず、今の動きのまま。Deno は `--allow-env` が無いと読み取りで throw するので、本線では try で囲み、読めなければ今の動きにする必要がある
+- 試作では、bun の `TZ=JST-9`、および両環境の `TZ=XXX-01:30` と規則付き形式において、timeform の既定の時計と `Date` の時計が食い違う。`formatTimestamp(0)` は `1970-01-01T09:00:00+09:00`（`TZ=JST-9`）を返すが、利用者が同じプロセスで `new Date(0).getHours()` を表示すると 0 になる。TypeScript から実行環境の `Date` の時計を差し替える手段はない。
+- 実行環境の値を優先し、実行環境が読めなかったときだけ自前で読む方式も考えられるが、読めなかったことを判別する手がかりが弱い。bun は `resolvedOptions().timeZone` が `UTC` になるため `TZ` が UTC を表さないときに判別できるが、システムの時計になる場合は `TZ` 未設定時と区別できない。この方式は試作していない。
+- ブラウザでは `process` がないため `TZ` は読まれず、今の動きのままである。Deno は `--allow-env` がないと読み取り時に throw するため、本線では `try` で囲み、読めなければ今の動きにする必要がある。
+
+## 確かめられなかったこと
+
+- POSIX の TZ の節は Web 取得ツールを通して読んだ（引用は 1 回 125 文字までの断片）ため、全文を逐語では確認していない。ページを手元へ取得する操作は auto mode の classifier に止められた。
+- 「参照実装（tz データベースの tzcode）が `EST5EDT,J180/1,J180/2` を通年の夏時間にする」という点は rs の記録を引いたのみで、自前では検証していない。macOS の libc に含まれる tzcode の版も確認していない。
+- python3 の `zoneinfo` との照合はしていない。
+- ブラウザ実機では試していない（bun と node で `process` を削除して代替した）。Cloudflare Workers などの他の実行環境や Windows も試していない。
+- Linux での所要時間は測定していない。また、node の Linux container は 26.15.0 であり、macOS の 26.13.1 と版が違う。
+- 実行環境の値を優先し、読めなかったときだけ自前で読む方式は試作していない。
+- 段階 A で POSIX 書式を先に読む構成の所要時間と bundle は測定していない。
+- std と dst の長さ上限（`TZNAME_MAX`）は扱っていない。
 
 ## 試作の置き場と再現の手順
 
-一時置き場 (`tmp.local/<セッション id>/` の下の `mktemp -d` のディレクトリ。10 日で消える) に次を置いた。
+一時置き場（`tmp.local/<セッション id>/` 配下の `mktemp -d` ディレクトリ。10 日で消える）に以下を配置した。
 
-- `base/`: 今の実装の写し (比較用)
+- `base/`: 今の実装の写し（比較用）
 - `proto-a/`: 段階 A
-- `proto-b/`: 段階 B (名前を先に引く)
-- `proto-b-pf/`: 段階 B で、POSIX の書式を先に読む形
-- `probe/`: 実行環境の `TZ` の読め方を調べるスクリプト (`probe.mjs`、`run.sh`、`tokyo.sh`、`notz.sh`)
-- `xcheck/`: 規則の計算の照合 (`gen.ts`、`libc.py`、`cmp.sh`、`detail.sh`、`names.ts`)
-- `bench/`: 所要時間 (`bench.mjs`) と、実行環境の `TZ` での照合 (`tzenv.mjs`)
+- `proto-b/`: 段階 B（名前を先に引く）
+- `proto-b-pf/`: 段階 B で POSIX 書式を先に読む構成
+- `probe/`: 実行環境の `TZ` の読め方を調べるスクリプト（`probe.mjs`、`run.sh`、`tokyo.sh`、`notz.sh`）
+- `xcheck/`: 規則の計算の照合（`gen.ts`、`libc.py`、`cmp.sh`、`detail.sh`、`names.ts`）
+- `bench/`: 所要時間（`bench.mjs`）と実行環境の `TZ` での照合（`tzenv.mjs`）
 - `bundle/`: bundle の大きさ
 
-各写しは、このリポの `src/`、`test/`、`package.json`、`tsconfig.json`、`bunfig.toml`、`node_modules/valibot` を写し、型の検査のために `node_modules` の残り (`typescript`、`@types` など) へ symlink を張ったもの。
+各写しには本リポジトリの `src/`、`test/`、`package.json`、`tsconfig.json`、`bunfig.toml`、`node_modules/valibot` をコピーし、型検査用に `node_modules` の残り（`typescript`、`@types` など）へ symlink を張った。
 
 ```sh
 # テスト (各写しの中で)
@@ -246,7 +257,7 @@ docker run --rm -v <probe>:/p:ro oven/bun:1.4.4 /p/run.sh bun
 docker run --rm -v <probe>:/p:ro node:26-slim /p/run.sh node
 ```
 
-### POSIX の書式を読む関数と、ある時点のオフセットを求める関数 (段階 B の `posix-tz.ts`)
+### POSIX 書式を読む関数と、ある時点のオフセットを求める関数（段階 B の `posix-tz.ts`）
 
 ```ts
 import { daysInMonth, fromLocal } from './calendar.ts'
@@ -365,7 +376,7 @@ export function posixOffsetAt(p: PosixTz, t: number): number {
 }
 ```
 
-段階 A の `parsePosixTz` は、正規表現 1 つで夏時間の無い形だけを読み、固定のオフセット (秒) を返す。
+段階 A の `parsePosixTz` は、正規表現 1 つで夏時間のない形式だけを読み、固定オフセット（秒）を返す。
 
 ```ts
 const FORM = /^(?:<[A-Za-z0-9+-]{3,}>|[A-Za-z]{3,})([+-]?)(\d{1,2})(?::(\d\d)(?::(\d\d))?)?$/
@@ -382,7 +393,7 @@ export function parsePosixTz(s: string): number | undefined {
 }
 ```
 
-### 受ける所 (段階 B の `offset.ts` に足した部分)
+### 受ける箇所（段階 B の `offset.ts` に追加した部分）
 
 ```ts
 // 実行環境の環境変数 TZ が POSIX の書式で、タイムゾーン名としては引けない場合の、その規則。TZ を読めない実行環境 (process が無い) では undefined
@@ -414,20 +425,9 @@ export function clockOffsetAt(tz: string | undefined, t: number): number | undef
 }
 ```
 
-POSIX の書式を先に読む形 (`proto-b-pf/`) は、`envPosixTz` が `zoneOffsetAt` を呼ばずに `parsePosixTz(tz)` を返し、`clockOffsetAt` が次の 2 行になる。
+POSIX 書式を先に読む構成（`proto-b-pf/`）では、`envPosixTz` が `zoneOffsetAt` を呼ばずに `parsePosixTz(tz)` を返し、`clockOffsetAt` は次の 2 行になる。
 
 ```ts
   const p = tz === undefined ? envPosixTz() : parsePosixTz(tz)
   return p === undefined ? zoneOffsetAt(tz, t) : posixOffsetAt(p, t)
 ```
-
-## 確かめられなかったこと
-
-- POSIX の TZ の節は、Web の取得の道具を通して読んだ (引用は 1 回 125 文字までの断片)。全文を逐語では確かめていない。ページを手元へ取得する操作は auto mode の classifier に止められた
-- 「参照実装 (tz のデータベースの tzcode) が `EST5EDT,J180/1,J180/2` を通年の夏時間にする」は rs の記録を引いただけで、自分では確かめていない。macOS の libc の tzcode の版も確かめていない
-- python3 の `zoneinfo` との照合はしていない
-- ブラウザの実機では試していない (bun と node で `process` を消して代わりにした)。Cloudflare Workers などの他の実行環境、Windows も試していない
-- Linux での所要時間は測っていない。node の Linux の container は 26.15.0 で、macOS の 26.13.1 と版が違う
-- 実行環境の値を優先し、読めなかった時だけ自分で読む形は試作していない
-- 段階 A で POSIX の書式を先に読む形の所要時間と bundle は測っていない
-- std と dst の長さの上限 (`TZNAME_MAX`) は扱っていない
