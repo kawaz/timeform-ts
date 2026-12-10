@@ -6,5 +6,7 @@
   {"id":"auto-ts-date-basic","input":"20260101","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timestamp","normalized":"2026-01-01T00:00:00Z"}},
   {"id":"auto-ts-month-day-minus-1d","input":"12/3-1D","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timestamp","normalized":"2026-12-02T00:00:00Z"}},
   {"id":"auto-ts-time-of-day","input":"13:00","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timestamp","normalized":"2026-11-30T13:00:00Z"}},
-  {"id":"auto-range-1h-open","input":"1h..","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timerange","normalized":"2026-11-30T14:20:45.5Z.."}}
+  {"id":"auto-range-1h-open","input":"1h..","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timerange","normalized":"2026-11-30T14:20:45.5Z.."}},
+  {"id":"auto-err-empty","input":"","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"error":"syntax"},"note":"The empty string is not an expression of any kind"},
+  {"id":"auto-ts-annotation-with-dots","input":"2026-01-01[x..y]","type":"auto","context":"now=2026-11-30T15:20:45.5Z,offset=+00:00","expect":{"type":"timestamp","normalized":"2026-01-01T00:00:00Z"},"note":"A .. inside a bracketed annotation is not a range separator"}
 ]

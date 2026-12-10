@@ -1,6 +1,6 @@
 // 仕様「字句と文法」「日時の評価」、「解決例」の「単体の日時」「演算の直後のオフセット」「角括弧の注記を書く場合」
 import { describe, expect, test } from 'bun:test'
-import { explainError, parseTimestamp, safe } from '../src/index.ts'
+import { explainError, formatTimeRange, parseTimeRange, parseTimestamp, safe } from '../src/index.ts'
 import { ctx, expectError, expectFailed, NOW, z } from './helpers.ts'
 
 // now = 2026-11-30T15:20:45.5Z (月曜)、オフセット +00:00
@@ -286,6 +286,13 @@ describe('解決例: 角括弧の注記を書く場合 (コンテキストのオ
 
   test('注記はオフセットの後ろに書く', () => {
     expectError(() => parseTimestamp('now/D[Europe/Berlin]+01:00', q), 'syntax')
+  })
+
+  // 仕様「入力の判定と曖昧さの解消」: 注記の中の .. は区間の区切りにならない
+  test('注記の中の .. は区間の区切りにならない', () => {
+    expect(z(parseTimestamp('2026-01-01[x..y]', q))).toBe('2026-01-01T00:00:00Z')
+    expectError(() => parseTimeRange('2026-01-01[x..y]', q), 'syntax')
+    expect(formatTimeRange(parseTimeRange('2026-01-01[x..y]..1d[a..b]', q), 'Z')).toBe('2026-01-01T00:00:00Z..2026-01-02T00:00:00Z')
   })
 })
 
