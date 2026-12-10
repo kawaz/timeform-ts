@@ -239,7 +239,7 @@ If you give only some of the keys, the keys you leave out keep their defaults. H
 
 ### Formatting datetimes and ranges (`formatTimestamp` / `formatTimeRange`)
 
-The output is in RFC 3339 form. If you leave out the offset (the second argument), epoch ms are written in the local offset at the time of the call, and a pair from `resolveTimestamp` in the pair's offset.
+The output is in RFC 3339 form. If you leave out the offset (the second argument), epoch ms are written in the local offset at the time of the call, and a value returned by `resolve*` in the offset it holds.
 
 ```ts
 import { formatTimeRange, formatTimestamp } from 'timeform'
@@ -297,7 +297,7 @@ normalizeTimeRange('/M..10d', ctx) // => '2026-11-01T00:00:00+09:00..2026-11-11T
 
 ## Keeping offsets and datetime arithmetic
 
-To also get the offset in the input, use `resolveTimestamp`. If the expression has no offset, the context's offset is returned. The returned pair can be passed to `formatTimestamp` as it is.
+To also get the offset in the input, use `resolveTimestamp`. If the expression has no offset, the context's offset is returned. The returned value can be passed to `formatTimestamp` as it is.
 
 ```ts
 import { formatTimestamp, resolveTimestamp } from 'timeform'
@@ -307,7 +307,7 @@ const a = resolveTimestamp('2026-01-31T23:30+01:00')
 formatTimestamp(a) // => '2026-01-31T23:30:00+01:00'
 ```
 
-`apply` applies an expression that starts with an operation, such as `+1M`, `/D` or `T09:00`, to an existing datetime as the starting point. Given a pair from `resolveTimestamp`, it calculates on the calendar of the pair's offset and returns a pair. Given epoch ms, it calculates on the calendar of the context's offset and returns epoch ms.
+`apply` applies an expression that starts with an operation, such as `+1M`, `/D` or `T09:00`, to an existing datetime as the starting point. Given a value returned by `resolveTimestamp`, it calculates on the calendar of that offset and returns a value of the same form. Given epoch ms, it calculates on the calendar of the context's offset and returns epoch ms.
 
 ```ts
 import { apply, formatTimestamp, resolveTimestamp } from 'timeform'
