@@ -17,4 +17,5 @@ export {
   resolveTimeRangeFromEnds,
   type TimeRange,
 } from './range.ts'
-export { apply, parseTimestamp, type ResolvedTimestamp, resolveApply, resolveTimestamp } from './timestamp.ts'
+export { apply, parseTimestamp, type ResolvedTimestamp, resolveTimestamp } from './timestamp.ts'
+export { isWithinTimeRange } from './within.ts'

@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as v from 'valibot'
 import {
+  apply,
   type Context,
   type FormatDurationOptions,
   formatDuration,
@@ -17,7 +18,6 @@ import {
   parseContextString,
   parseDuration,
   parseTimestamp,
-  resolveApply,
   resolveContext,
   resolveTimeRange,
   resolveTimestamp,
@@ -121,9 +121,10 @@ function outcome(f: Fixture): Outcome {
         return { value, zone: { since: r.since?.offset ?? null, until: r.until?.offset ?? null } }
       }
       case 'apply': {
-        // 正規化はコンテキストのオフセットで出力し、解決時のオフセットは resolveApply が返すもの
+        // base の値とコンテキストのオフセットの組を apply に渡す (組のオフセットで計算し、解決時のオフセットの組を返す)。
+        // 正規化はコンテキストのオフセットで出力する
         const rc = resolveContext(parseContextString(f.context ?? ''))
-        const r = resolveApply(parseTimestamp(f.base ?? '', { now: 0, offset: 'Z' }), f.input, rc)
+        const r = apply({ timestamp: parseTimestamp(f.base ?? '', { now: 0, offset: 'Z' }), offset: rc.offset }, f.input, rc)
         return { value: formatTimestamp(r.timestamp, rc.offset), zone: r.offset }
       }
       case 'auto':

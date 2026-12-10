@@ -132,10 +132,12 @@ describe('parseContextString: コンテキスト文字列の分け方', () => {
     expect(parseContextString('offset=Z,tz_enabled=yes', {})).toEqual({ offset: 'Z' })
     expect(parseContextString('tz_enabled=true', { offset: '+01:00' })).toEqual({ offset: '+01:00' })
     // 先頭以外の = を含まない部分は、直前の要素の値の一部になる
-    expect(parseContextString('min=a,b,max=now', {})).toEqual({ min: 'a,b', max: 'now' })
-    // offset の値が Z,bar になるので、resolveContext で invalid_context
-    expect(parseContextString('offset=Z,bar', {})).toEqual({ offset: 'Z,bar' })
-    expectError(() => resolveContext(parseContextString('offset=Z,bar', {})), 'invalid_context')
+    // 読む時に構文を検査するので、, を含んだ式やオフセットは読む時に invalid_context になる。min の値は -1h,b なので、
+    // 誤りの位置は値の中の , (4 + 3)。offset の値は Z,bar で、オフセットの形の誤り (値の先頭 7)
+    const e1 = expectError(() => parseContextString('min=-1h,b,max=now', {}), 'invalid_context', 7)
+    expect(e1.reason).toBe('unexpected_char')
+    expect(e1.input).toBe('min=-1h,b,max=now')
+    expect(expectError(() => parseContextString('offset=Z,bar', {}), 'invalid_context', 7).reason).toBe('invalid_context_offset')
   })
 
   test('同じキーは後に書いたものを使う', () => {
@@ -173,8 +175,9 @@ describe('parseContextString: コンテキスト文字列の分け方', () => {
     // 最後に書かれた offset と最後に書かれた tz を組として読む (offset だけを書き足すと、前に書かれた tz が残る)
     expect(parseContextString('offset=+09:00,tz=+09:00,offset=+01:00')).toEqual({ offset: '+01:00', tz: '+09:00' })
     expect(parseContextString('offset=+09:00,tz=+09:00,offset=')).toEqual({ offset: undefined, tz: '+09:00' })
-    // 解析では値を検査しない (検査と時計の決定は resolveContext)
-    expect(parseContextString('offset=+25:00,tz=+25:00')).toEqual({ offset: '+25:00', tz: '+25:00' })
+    // tz と offset の照合と時計の決定は resolveContext が担う (読む時には照合しない)
+    expect(parseContextString('offset=+01:00,tz=+09:00')).toEqual({ offset: '+01:00', tz: '+09:00' })
+    expect(parseContextString('offset=+01:00,tz=Europe/Berlinx')).toEqual({ offset: '+01:00', tz: 'Europe/Berlinx' })
   })
 })
 
@@ -232,8 +235,16 @@ describe('時計の決め方 (仕様「読み込み」の表)', () => {
     expect(clock('offset=+09:00,tz=+09:00,offset=,tz=')).toBe(LOCAL)
   })
 
+  // 形の誤りは読む時 (parseContextString) に出る。input はコンテキスト文字列の全体、index は tz の値の先頭。
+  // object で直接書いた Context の誤りは resolveContext が出す (input は tz の値、index は 0)
   test('+ か - で始まる tz と Z / z は固定のオフセットとして読み、オフセットとして正しくなければ offset があっても invalid_context', () => {
-    for (const s of ['offset=+09:00,tz=+25:00', 'tz=+25:00', 'offset=Z,tz=-0900x']) expect(fails(s).reason).toBe('invalid_context_offset')
+    for (const [s, i] of [['offset=+09:00,tz=+25:00', 17], ['tz=+25:00', 3], ['offset=Z,tz=-0900x', 12]] as const) {
+      const e = expectError(() => parseContextString(s), 'invalid_context', i)
+      expect(e.reason).toBe('invalid_context_offset')
+      expect(e.input).toBe(s)
+    }
+    const e = expectError(() => resolveContext({ offset: '+09:00', tz: '+25:00' }), 'invalid_context', 0)
+    expect([e.reason, e.input]).toEqual(['invalid_context_offset', '+25:00'])
     expect(clock('tz=z')).toBe('Z')
   })
 
@@ -312,12 +323,47 @@ describe('コンテキスト文字列の読み込みの評価順 (parseContextSt
     expect(safe(resolveContext)(parseContextString('now=0001-01-01T00:00Z,offset=Z,max=1D')).ok).toBe(true)
   })
 
-  test('誤りは invalid_context で、input は誤りのあった値、index はその中の位置', () => {
-    expect(expectError(() => resolveContext(parseContextString('now=2026-01-01,offset=+25:00')), 'invalid_context', 0).input).toBe('+25:00')
-    expect(expectError(() => resolveContext(parseContextString('offset=Z,now=now+x')), 'invalid_context', 4).input).toBe('now+x')
+  // 構文の誤り (式の形、offset と tz の形、定義域の 2 つの端点をそろえた時の形) は読む時に出る。input はコンテキスト文字列の全体で、
+  // index はその中の位置 (値の先頭 + 式の中の位置)。reason は式そのものの理由コード
+  test('構文の誤りは読む時に invalid_context で、input はコンテキスト文字列の全体、index はその中の位置', () => {
+    const at = (s: string, index: number, reason: string, base?: Context) => {
+      const e = expectError(() => parseContextString(s, base), 'invalid_context', index)
+      expect([e.input, e.reason]).toEqual([s, reason])
+    }
+    at('now=2026-01-01,offset=+25:00', 22, 'invalid_context_offset')
+    at('offset=Z,now=now+x', 17, 'missing_term')
+    at('offset=Z,max=now+', 17, 'missing_term', { now: NOW })
+    // 値を空文字で書いたキーは null (既定へ戻す指定) なので誤りではない
+    expect(parseContextString('offset=Z,now=').now).toBeUndefined()
+  })
+
+  // 定義域は min と max をそろえた区間の式なので、2 つの端点の形 (missing_sign、range_without_anchor) も読む時に確かめる。
+  // base から引き継いだ値そのものは検査しないが、組の形は、片方が base の式でも両方が式なら確かめる (number と Date は日時の端点)
+  test('定義域の端点の形と、2 つの端点をそろえた時の形', () => {
+    const at = (s: string, index: number, reason: string, base?: Context) => {
+      const e = expectError(() => parseContextString(s, base), 'invalid_context', index)
+      expect([e.input, e.reason]).toEqual([s, reason])
+    }
+    at('min=1h-1m', 4, 'missing_sign')
+    // Duration どうしは上端の値の先頭で報告する (上端が base のものなら下端の値の先頭)
+    at('offset=Z,min=1h,max=2h', 20, 'range_without_anchor')
+    at('min=1h', 4, 'range_without_anchor', { max: '2h' })
+    at('max=2h', 4, 'range_without_anchor', { min: '1h' })
+    // base の値が number や Date なら、その側は日時の端点
+    expect(parseContextString('min=1h', { max: 0 })).toEqual({ min: '1h', max: 0 })
+    expect(parseContextString('max=2h', { min: new Date(0) }).max).toBe('2h')
+    // base から引き継いだ値は検査しない (base の式の誤りや、base の端点の形の誤り)
+    expect(parseContextString('max=now', { min: 'x+' })).toEqual({ min: 'x+', max: 'now' })
+    expect(parseContextString('min=1h', { max: '1h-1m' })).toEqual({ min: '1h', max: '1h-1m' })
+    // min と max のどちらも文字列に無ければ、組の形も確かめない
+    expect(parseContextString('offset=Z', { min: '1h', max: '2h' })).toEqual({ offset: 'Z', tz: undefined, min: '1h', max: '2h' })
+  })
+
+  // 評価して初めて分かる誤り (月の範囲、範囲外、clock_mismatch など) は、今までどおり resolveContext で出る。input は誤りのあった値
+  test('評価の誤りは resolveContext で invalid_context になり、input は誤りのあった値、index はその中の位置', () => {
+    expect(parseContextString('offset=Z,now=2026-13-01')).toEqual({ offset: 'Z', tz: undefined, now: '2026-13-01' })
     expect(expectError(() => resolveContext(parseContextString('offset=Z,now=2026-13-01')), 'invalid_context', 5).input).toBe('2026-13-01')
-    expect(expectError(() => resolveContext(parseContextString('offset=Z,max=now+', { now: NOW })), 'invalid_context', 4).input).toBe('now+')
-    expect(expectError(() => resolveContext(parseContextString('offset=Z,min=1h,max=2h', { now: NOW })), 'invalid_context', 0).input).toBe('2h')
+    expect(expectError(() => resolveContext(parseContextString('offset=Z,min=2026-01-01T10:00+01:00,max=18:00', { now: NOW })), 'invalid_context', 0).reason).toBe('clock_mismatch')
   })
 })
 
@@ -403,10 +449,10 @@ describe('readContextEnv', () => {
     }
   })
 
-  test('読む時は解析だけで、tz と offset の食い違いや offset の形の誤りは resolveContext で分かる', () => {
+  // 構文の誤り (offset の形など) は読む時に出る。tz と offset の照合は確定した now が要るので resolveContext で分かる
+  test('offset の形の誤りは読む時に invalid_context。tz と offset の食い違いは resolveContext で分かる', () => {
     expect(readContextEnv({}, { TIMEFORM_CONTEXT: 'offset=Z,tz=+09:00' })).toEqual({ offset: 'Z', tz: '+09:00' })
     expectError(() => resolveContext(readContextEnv({}, { TIMEFORM_CONTEXT: 'offset=Z,tz=+09:00' })), 'invalid_context')
-    expect(readContextEnv({}, { TIMEFORM_CONTEXT: 'offset=9' })).toEqual({ offset: '9' })
-    expectError(() => resolveContext(readContextEnv({}, { TIMEFORM_CONTEXT: 'offset=9' })), 'invalid_context')
+    expectError(() => readContextEnv({}, { TIMEFORM_CONTEXT: 'offset=9' }), 'invalid_context', 7)
   })
 })

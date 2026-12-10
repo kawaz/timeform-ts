@@ -10,6 +10,8 @@ import {
   normalizeTimestamp,
   parseDuration,
   parseTimestamp,
+  resolveTimeRange,
+  resolveTimestamp,
   safe,
   stringifyDuration,
 } from '../src/index.ts'
@@ -95,6 +97,19 @@ describe('日時の出力', () => {
 
   test('offset を省略すると、呼び出した時点のローカルのオフセット', () => {
     expect(formatTimestamp(0)).toBe(formatTimestamp(0, formatOffset(localOffset())))
+  })
+
+  // 値と解決時のオフセットの組 (resolveTimestamp や apply の戻り値) をそのまま渡せる
+  test('組を渡して offset を省略すると組のオフセットで出力し、offset を渡せばそれで出力する', () => {
+    const a = resolveTimestamp('2026-01-31T23:30+01:00', { offset: '+09:00' })
+    expect(formatTimestamp(a)).toBe('2026-01-31T23:30:00+01:00')
+    expect(formatTimestamp(a, 'Z')).toBe('2026-01-31T22:30:00Z')
+    expect(formatTimestamp({ timestamp: 0, offset: '+0530' })).toBe('1970-01-01T05:30:00+05:30')
+    for (const bad of [{ timestamp: Number.NaN, offset: 'Z' }, { timestamp: MAX + 1, offset: 'Z' }, { timestamp: 0, offset: '+9' }, { timestamp: 0, offset: '' }]) {
+      expect(() => formatTimestamp(bad)).toThrow(RangeError)
+    }
+    // 組のオフセットが誤っていても、offset を渡せばそれで出力する
+    expect(formatTimestamp({ timestamp: 0, offset: 'x' }, 'Z')).toBe('1970-01-01T00:00:00Z')
   })
 
   test('不正な値と不正な offset は RangeError (呼び出し側プログラムの誤り)', () => {
@@ -266,6 +281,14 @@ describe('区間の出力', () => {
     expect(formatTimeRange({ since: null, until: null }, 'Z')).toBe('..')
     expect(() => formatTimeRange({ since: Number.NaN, until: null }, 'Z')).toThrow(RangeError)
     expect(() => formatTimeRange({ since: null, until: null }, 'x')).toThrow(RangeError)
+  })
+
+  test('解決時のオフセットの組の区間 (resolveTimeRange の戻り値) で offset を省略すると、端点ごとにその端点のオフセットで出力する', () => {
+    const r = resolveTimeRange('2026-01-01T00:00+01:00..1M-05:00', { now: NOW, offset: '+09:00' })
+    expect(formatTimeRange(r)).toBe('2026-01-01T00:00:00+01:00..2026-01-31T18:00:00-05:00')
+    expect(formatTimeRange(r, 'Z')).toBe('2025-12-31T23:00:00Z..2026-01-31T23:00:00Z')
+    expect(formatTimeRange({ since: null, until: { timestamp: 0, offset: '-08:00' } })).toBe('..1969-12-31T16:00:00-08:00')
+    expect(() => formatTimeRange({ since: { timestamp: 0, offset: '+24:00' }, until: null })).toThrow(RangeError)
   })
 })
 
