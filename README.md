@@ -2,7 +2,7 @@
 
 > English | [日本語](./README-ja.md)
 
-A TypeScript / JavaScript library that turns short strings such as `--since 2h` on a CLI or `-1D/D..` in an input field into datetime, duration and range values. It implements the language-independent specification [timeform](https://github.com/kawaz/timeform), so the grammar and the parsed result are uniquely defined.
+A TypeScript / JavaScript library that turns short strings such as `--since 2h` on a CLI or `-1D/D..` in an input field into datetime, duration and range values. It implements the language-independent specification [timeform](https://github.com/kawaz/timeform).
 
 ```ts
 import { formatDuration, formatTimestamp, parseDuration, parseTimeRange, parseTimestamp } from 'timeform'
@@ -28,8 +28,8 @@ parseTimestamp('-2h', { now: '2026-11-30T15:20:45+09:00', offset: '+09:00' }) //
 
 By default, input is read relative to the current time and the local offset. To fix them, for example in tests or when reading a set of CLI arguments together, you can pass a [context](#context).
 
-- **Plain values only**: Return values are only `number`s and plain objects. There are no custom classes, and they work directly with `Date.now()` and `new Date(ms)`.
-- **Tree-shakable**: Everything is a named export of side-effect-free functions, and only the functions you use end up in your bundle.
+- **Plain values only**: Return values are only `number`s and plain objects, and they work directly with `Date.now()` and `new Date(ms)`.
+- **Tree-shakable**: The package consists only of named function exports, and only the functions you use end up in your bundle.
 - **Zero runtime dependencies**: No dependencies on external packages.
 
 ## Installation
@@ -51,7 +51,7 @@ An ESM-only package. It runs on Node.js 22 or later, Bun and browsers.
 | Duration | `number` | Signed ms (less than 1 ms is a fraction) |
 | Range | `{ since: number \| null; until: number \| null }` | The half-open interval `[since, until)`. `null` means that side is unbounded |
 
-A datetime converts to a `Date` directly with `new Date(ms)`. The unbounded side of a range is `null`, so a range serializes with `JSON.stringify` as it is, and the type keeps you from forgetting a bound check.
+A datetime converts to a `Date` directly with `new Date(ms)`.
 
 ```ts
 import { parseTimeRange, parseTimestamp } from 'timeform'
@@ -66,7 +66,7 @@ const inRange = (t: number) => (since === null || t >= since) && (until === null
 inRange(parseTimestamp('15:00')) // => true
 ```
 
-When `since` and `until` are both numbers and `since >= until`, the result is not an error but an empty range (e.g. `+1h..-1h`).
+When `since >= until`, the result is not an error but an empty range.
 
 ## Writing expressions
 
@@ -74,63 +74,63 @@ A cheat sheet of common forms. See the [timeform specification](https://github.c
 
 ### Durations (`parseDuration`)
 
-The units are `w` (7d), `d` (24h), `h`, `m`, `s`, `ms`, `us` (`µs` and `μs` also work) and `ns`.
+The units are `w`, `d`, `h`, `m`, `s`, `ms`, `us` (`µs` and `μs` also work) and `ns`.
 
 | Expression | Value (ms) | Meaning |
 |---|---|---|
 | `1h30m` | `5400000` | 1 hour 30 minutes |
-| `90m` | `5400000` | 90 minutes (the same value as `1h30m`) |
+| `90m` | `5400000` | 90 minutes |
 | `1.5h` | `5400000` | Decimal notation |
 | `500ms` | `500` | 500 milliseconds |
-| `0.5ms` | `0.5` | Less than 1 ms becomes a fraction |
+| `0.5ms` | `0.5` | 0.5 milliseconds |
 | `1d` | `86400000` | 24 hours |
 | `2w` | `1209600000` | 14 days |
 | `1h-15m` | `2700000` | Adding and subtracting terms |
 
-A duration expression cannot start with a sign (`-1h` is a datetime expression meaning "1 hour before `now`"). `5mins`, `1day`, `500` (no unit) and the like are errors, and `explainError` gives a suggested fix ([Error handling](#error-handling)).
+A duration expression cannot start with a sign. An expression that starts with a sign, such as `-1h`, is read as a datetime.
 
 ### Datetimes (`parseTimestamp`)
 
-Results with `now = 2026-11-30T15:20:45+09:00` (a Monday) and offset `+09:00` (the return value is epoch ms, but it is shown formatted in `+09:00` for readability).
+Examples with `now = 2026-11-30T15:20:45+09:00` (a Monday) and offset `+09:00`. The returned epoch ms are shown in `+09:00`.
 
 | Expression | Result | Meaning |
 |---|---|---|
-| `now` | `2026-11-30T15:20:45+09:00` | The current time (`now`) |
-| `-2h` | `2026-11-30T13:20:45+09:00` | 2 hours ago (same as `now-2h`) |
+| `now` | `2026-11-30T15:20:45+09:00` | The current time |
+| `-2h` | `2026-11-30T13:20:45+09:00` | 2 hours ago |
 | `+30m` | `2026-11-30T15:50:45+09:00` | 30 minutes later |
-| `/D` | `2026-11-30T00:00:00+09:00` | Today at 00:00 (truncated to the day) |
+| `/D` | `2026-11-30T00:00:00+09:00` | Today at 00:00 |
 | `-1D/D` | `2026-11-29T00:00:00+09:00` | Yesterday at 00:00 |
 | `/M` | `2026-11-01T00:00:00+09:00` | The 1st of this month |
 | `/M+1M-1D` | `2026-11-30T00:00:00+09:00` | The last day of this month |
-| `+1M` | `2026-12-30T15:20:45+09:00` | 1 month later (calendar month) |
+| `+1M` | `2026-12-30T15:20:45+09:00` | 1 month later |
 | `-1w/mon` | `2026-11-23T00:00:00+09:00` | Monday of last week |
 | `T09:00` | `2026-11-30T09:00:00+09:00` | Today at 09:00 |
 | `-1DT13:00` | `2026-11-29T13:00:00+09:00` | Yesterday at 13:00 |
 | `13:00` | `2026-11-30T13:00:00+09:00` | A time of day only |
 | `26:00` | `2026-12-01T02:00:00+09:00` | 24 o'clock and later roll over to the next day |
-| `12/3` | `2026-12-03T00:00:00+09:00` | Month and day without the year (the year of `now`) |
+| `12/3` | `2026-12-03T00:00:00+09:00` | Month and day without the year |
 | `2026-01-01` | `2026-01-01T00:00:00+09:00` | A date only |
-| `2026-01-01 10:00` | `2026-01-01T10:00:00+09:00` | A single space is the same as `T` |
+| `2026-01-01 10:00` | `2026-01-01T10:00:00+09:00` | A datetime separated by a space |
 | `2026-01-01T10:00Z` | `2026-01-01T19:00:00+09:00` | RFC 3339 with an offset |
 | `20260101` | `2026-01-01T00:00:00+09:00` | A date without separators |
 | `@1700000000s` | `2023-11-15T07:13:20+09:00` | Epoch seconds |
 
-The uppercase calendar units `Y` (year), `M` (month) and `D` (calendar day) are for calendar arithmetic and truncation; the lowercase duration units (`w`, `d`, `h` and so on) are for adding fixed lengths. Truncation uses `/s`, `/m`, `/h`, `/D`, `/M`, `/Y` and `/mon` to `/sun`; to overwrite the time of day, write a time after `T`.
+The uppercase `Y`, `M` and `D` are for calendar arithmetic and truncation; the lowercase `w`, `d`, `h` and so on are for adding fixed lengths. Truncation is `/s`, `/m`, `/h`, `/D`, `/M`, `/Y` and `/mon` to `/sun`; to overwrite the time of day, write it like `T09:00`.
 
 ### Ranges (`parseTimeRange` / `parseTimeRangeFromEnds`)
 
-A range is the half-open interval `[since, until)` (`since <= t < until`) written as `since..until`. Leaving out one side makes that side unbounded (`null`).
+A range is the half-open interval `[since, until)` written as `since..until`. Leaving out one side makes that side `null`.
 
 The reference point of an endpoint depends on whether it has a sign.
 
-- **With a sign**: always computed from `now` (e.g. `-2h`, `+1M/M`)
-- **Unsigned duration**: computed as a length from the other endpoint. If the other side is left out, computed from `now` (e.g. `1h`, `10d`)
+- **With a sign**: Always computed from `now` (e.g. `-2h`, `+1M/M`).
+- **Unsigned duration**: Computed as a length from the other endpoint. If the other side is left out, computed from `now` (e.g. `1h`, `10d`).
 
-Results with the same `now` and offset as the datetime table (shown formatted in `+09:00`).
+Examples with the same `now` and offset as the datetime table.
 
 | Expression | Result | Meaning |
 |---|---|---|
-| `1h..` | `2026-11-30T14:20:45+09:00..` | From 1 hour ago (like `--since 1h`) |
+| `1h..` | `2026-11-30T14:20:45+09:00..` | From 1 hour ago |
 | `24h..now` | `2026-11-29T15:20:45+09:00..2026-11-30T15:20:45+09:00` | The last 24 hours |
 | `-2h..-1h` | `2026-11-30T13:20:45+09:00..2026-11-30T14:20:45+09:00` | From 2 hours ago to 1 hour ago |
 | `/D..` | `2026-11-30T00:00:00+09:00..` | From today at 00:00 |
@@ -139,7 +139,7 @@ Results with the same `now` and offset as the datetime table (shown formatted in
 | `/M..10d` | `2026-11-01T00:00:00+09:00..2026-11-11T00:00:00+09:00` | 10 days from the 1st of this month |
 | `2026-01-01..1d` | `2026-01-01T00:00:00+09:00..2026-01-02T00:00:00+09:00` | 1 day from 2026-01-01 |
 | `09:00..17:00` | `2026-11-30T09:00:00+09:00..2026-11-30T17:00:00+09:00` | Today from 09:00 to 17:00 |
-| `2026-01-01T23:30..27:00` | `2026-01-01T23:30:00+09:00..2026-01-02T03:00:00+09:00` | Until 27 o'clock (03:00 the next day) of the same night |
+| `2026-01-01T23:30..27:00` | `2026-01-01T23:30:00+09:00..2026-01-02T03:00:00+09:00` | Until 27 o'clock of the same night |
 | `..2026-01-01` | `..2026-01-01T00:00:00+09:00` | Before 2026-01-01 |
 | `..` | `..` | Everything |
 
@@ -158,29 +158,29 @@ parseTimeRangeFromEnds('/D', '1h')
 // => { since: 1795964400000, until: 1795968000000 } (today from 00:00 to 01:00)
 ```
 
-The result matches joining the two endpoints with `..` and passing them to `parseTimeRange` (e.g. `parseTimeRangeFromEnds('/D', '1h')` is the same as `parseTimeRange('/D..1h')`). An empty string is not treated as left out but is an error (so that an unset variable that became empty in `--since "$SINCE"` is not mistaken for unbounded).
+The result is the same as joining the two endpoints with `..` and passing them to `parseTimeRange`. An empty string does not count as left out; it is an error.
 
 ## Context
 
-The reference time `now` for relative expressions, the offset `offset` used where none is given, and the range of allowed datetimes (the domain `min` / `max`) together make up the context (`Context`). Pass it as the last argument of each function that parses datetimes or ranges.
+You can pass a `Context`, which bundles the reference time `now`, the offset `offset` and the allowed range `min` / `max`, as the last argument of the functions that parse datetimes and ranges.
 
 ```ts
 type Context = {
-  now?: string | number | Date // string is a datetime expression ('-1d', 'now+1Y'), number is epoch ms. Defaults to the current time
-  offset?: string              // 'Z', '+09:00', '+0900', '-05:30:00', ... Defaults to the offset given by tz, or the local offset without tz
-  tz?: string | null           // The clock used for the calculation: a fixed offset or a time zone name ('Europe/Berlin'). null is the clock of the runtime
+  now?: string | number | Date // Reference time. string is a datetime expression ('-1d', ...), number is epoch ms. Defaults to the current time
+  offset?: string              // Fixed offset ('Z', '+09:00', '+0900', '-05:30:00', ...). If omitted, decided by tz, or the local offset without tz
+  tz?: string | null           // The clock. A fixed offset or a time zone name ('Europe/Berlin'). null is the runtime's clock
   min?: string | number | Date // Lower end of the domain. string is an endpoint expression ('30d', 'now/D')
   max?: string | number | Date // Upper end of the domain
 }
 ```
 
-Passing `undefined` for a property is the same as leaving it out. An empty string is not treated as left out but is an error (`invalid_context`).
+Passing `undefined` for a property is the same as leaving it out, and an empty string is an error.
 
-When `tz` is a time zone name and `offset` is left out, the offset of that name at the time the context is made is used. When `offset` is also given, it is checked against the offset of that name at `now`, and a difference is an `invalid_context` error. With `tz: null` and an `offset`, the offset is checked against the offset of the runtime at `now`. The offset of a name is looked up with the `Intl` of the runtime; a name that cannot be looked up (such as a misspelled one) without an `offset` is an `invalid_context` error. In every case the calculation uses a single fixed offset and no daylight saving time rules. The result of `resolveContext` has no `tz`.
+When `tz` is a time zone name, the offset of that time zone is used. Calculation always uses one fixed offset, without daylight saving time rules. When used together with `offset`, the two are checked for consistency.
 
 ### Fixing `now` and the offset (`resolveContext`)
 
-Without a context, each call reads the current time again. To align inputs on the same reference time, such as the full set of CLI arguments, share a context fixed with `resolveContext` (`ResolvedContext`).
+Without a context, each call reads the current time again. To share the same reference time, for example when reading a set of CLI arguments together, pass a `ResolvedContext` fixed with `resolveContext`.
 
 ```ts
 import { parseTimestamp, resolveContext } from 'timeform'
@@ -194,11 +194,11 @@ resolveContext({ now: '2026-11-30T15:20:45+09:00', offset: '+0900' })
 // => { now: 1796019645000, offset: '+09:00' }
 ```
 
-`resolveContext` returns `now` settled to epoch ms and `offset` settled to the `Z` / `±HH:MM` form. A `ResolvedContext` can be passed to each function as a `Context` as it is. If `offset` is left out, it is fixed to the local offset at the time of resolving ([Time zones and daylight saving time](#time-zones-and-daylight-saving-time)).
+The returned `ResolvedContext` can be passed to each function as a `Context` as it is.
 
 ### Domain (`min` / `max`)
 
-Specify the range of datetimes the application handles with `min` / `max`, and parsed ranges are clipped to fit within the domain. For a search over past logs, use `max: 'now'`; for 30-day retention, use `min: '30d', max: 'now'`.
+Specify the range of datetimes you handle with `min` / `max`, and parsed ranges are clipped to fit within it. For a search over past logs, use `max: 'now'`; for 30-day retention, use `min: '30d', max: 'now'`.
 
 ```ts
 import { formatTimeRange, parseTimeRange } from 'timeform'
@@ -208,7 +208,7 @@ formatTimeRange(parseTimeRange('..', ctx), '+09:00') // => '2026-10-31T15:20:45+
 formatTimeRange(parseTimeRange('-1h..+1d', ctx), '+09:00') // => '2026-11-30T14:20:45+09:00..2026-11-30T15:20:45+09:00'
 ```
 
-The domain applies only to the range parsing functions (`parseTimeRange`, `parseTimeRangeFromEnds` and their `resolve*` versions). A `ResolvedContext` keeps `min` / `max` as expressions, so replacing only `now`, as in `{ ...rc, now: anotherValue }`, re-evaluates the domain with the new `now`.
+The domain applies only to the functions that parse ranges. If you pass the context with `now` replaced, as in `{ ...rc, now: anotherValue }`, `min` / `max` are also re-evaluated with the new `now`.
 
 ### Reproducing with the `TIMEFORM_CONTEXT` environment variable
 
@@ -221,8 +221,6 @@ import { formatContextString } from 'timeform'
 formatContextString({ now: '2026-11-30T15:20:45+09:00', max: 'now' })
 // => 'now=2026-11-30T15:20:45+09:00,offset=+09:00,tz=+09:00,min=,max=now'
 ```
-
-`tz` is the clock used for the calculation. This implementation calculates with a fixed offset, so it writes the same offset as `offset`.
 
 The library never reads environment variables on its own. At startup, read `TIMEFORM_CONTEXT` with `readContextEnv`, which overrides the default context key by key.
 
@@ -238,13 +236,13 @@ const range = parseTimeRange(process.argv[2] ?? '1h..', rc)
 TIMEFORM_CONTEXT='now=2026-11-30T15:20:45+09:00,offset=+09:00,tz=+09:00,min=,max=now' mycmd '-1D/D..'
 ```
 
-If you give only some of the keys (e.g. `TIMEFORM_CONTEXT=max=now`), the keys you leave out keep their defaults (`offset` and `tz` are handled as a pair: writing either one keeps neither the default `offset` nor the default `tz`). There is also `parseContextString(s, base)`, which reads the string directly. See "Context string" in the specification for the details of the format.
+If you give only some of the keys, the keys you leave out keep their defaults. However, `offset` and `tz` are handled as one pair: giving only one of them does not keep the default of the other. There is also `parseContextString(s, base)`, which reads the string directly.
 
 ## Output and normalization
 
 ### Formatting datetimes and ranges (`formatTimestamp` / `formatTimeRange`)
 
-The output is in RFC 3339 form. Fractional seconds use the fewest digits that lose no precision. If you leave out the offset (the second argument), the local offset at the time of the call is used.
+The output is in RFC 3339 form. If you leave out the offset (the second argument), the local offset at the time of the call is used.
 
 ```ts
 import { formatTimeRange, formatTimestamp } from 'timeform'
@@ -276,10 +274,10 @@ formatDuration(-192000, { padFirstUnit: '0' }) // => '-03m12s'
 | `digits` | `0` | Fraction digits when cut off at `minUnit` |
 | `padUnits` | `false` | Pad the second and later units with 0 (e.g. `1h05m`) |
 | `padFirstUnit` | no padding | Pad the first unit with `'0'` or `' '` (e.g. `05d3h`, ` 3m12s`) |
-| `padDigits` | `false` | Fix the fraction to `digits` digits (by default trailing zeros are dropped) |
+| `padDigits` | `false` | Fix the fraction to `digits` digits |
 | `roundingMode` | `'trunc'` | `'trunc'` / `'expand'` / `'halfExpand'` / `'ceil'` / `'floor'` / `'halfEven'` |
 
-The output of `formatDuration` is for display only and includes forms that `parseDuration` cannot read back, such as `-03m12s`.
+Since it is for display only, the output may be in a form that `parseDuration` cannot read back.
 
 ### Forms that can be read back (`stringifyDuration` / `normalize*`)
 
@@ -302,7 +300,7 @@ normalizeTimeRange('/M..10d', ctx) // => '2026-11-01T00:00:00+09:00..2026-11-11T
 
 ## Keeping offsets and datetime arithmetic
 
-`parseTimestamp` returns only epoch ms. To also get the offset written in the input, use `resolveTimestamp`. The returned `offset` is the offset evaluated last in the expression (the context's offset if none is given).
+To also get the offset in the input, use `resolveTimestamp`. If the expression has no offset, the context's offset is returned.
 
 ```ts
 import { formatTimestamp, resolveTimestamp } from 'timeform'
@@ -312,7 +310,7 @@ const a = resolveTimestamp('2026-01-31T23:30+01:00')
 formatTimestamp(a.timestamp, a.offset) // => '2026-01-31T23:30:00+01:00'
 ```
 
-`apply` applies an expression that starts with an operation (`+1M`, `/D`, `T09:00` and so on) to an existing datetime (epoch ms) as the starting point. To carry over the input's offset and continue calendar arithmetic, use `resolveApply` and pass the resolved `offset` to the next context.
+`apply` applies an expression that starts with an operation, such as `+1M`, `/D` or `T09:00`, to an existing datetime (epoch ms) as the starting point. To carry over the input's offset and continue calendar arithmetic, use `resolveApply` and pass the returned `offset` to the next context.
 
 ```ts
 import { apply, formatTimestamp, resolveApply, resolveTimestamp } from 'timeform'
@@ -327,7 +325,7 @@ formatTimestamp(b.timestamp, b.offset) // => '2026-02-28T23:30:00+01:00'
 formatTimestamp(apply(a.timestamp, '+1M', { offset: '+09:00' }), '+09:00') // => '2026-03-01T07:30:00+09:00'
 ```
 
-`apply` uses only the `offset` of the context, and an expression that does not start with an operation (`2026-01-01`, `5m` and so on) is a `syntax` error. Ranges likewise have `resolveTimeRange` and `resolveTimeRangeFromEnds`, which return each endpoint as `{ timestamp, offset }`.
+Ranges also have `resolveTimeRange` and `resolveTimeRangeFromEnds`, which return each endpoint as `{ timestamp, offset }`.
 
 ## Error handling
 
@@ -351,24 +349,26 @@ try {
 
 | Property | Content |
 |---|---|
-| `kind` | The error class of the specification (table below) |
-| `reason` | A reason code that refines `kind` (`'misspelled_unit'`, `'week_truncation'` and so on; type `ErrorReason`) |
+| `kind` | The error class (table below) |
+| `reason` | A finer reason code (type `ErrorReason`) |
 | `input` | The input string that failed |
-| `index` | The position of the mistake in `input` (UTF-16 code units, from 0) |
+| `index` | The position of the mistake in `input` (from 0) |
 
 | `kind` | Meaning |
 |---|---|
-| `syntax` | Grammar violation (including input over 256 characters and misspelled units such as `msec`) |
-| `invalid_datetime` | A datetime field or offset out of range (month `13`, day `0`, an invalid offset and so on) |
-| `out_of_range` | The value exceeds the range that can be handled ([Precision and range](#precision-and-range)) |
-| `missing_sign` | A range endpoint needs a sign (e.g. `1M/M..` → `-1M/M..`) |
-| `range_without_anchor` | Both ends of a range are unsigned durations, so there is no starting point (e.g. `1h..2h`) |
+| `syntax` | Grammar violation, input too long |
+| `invalid_datetime` | A datetime field or offset out of range |
+| `out_of_range` | The value exceeds the range that can be handled |
+| `missing_sign` | A range endpoint lacks a required sign |
+| `range_without_anchor` | Both ends of a range are unsigned durations, so there is no starting point |
 | `clock_mismatch` | The date of a time-only endpoint cannot be filled in from the other endpoint, which has a different offset |
-| `invalid_context` | An invalid context (offset form, the `now` / `min` / `max` expressions, the context string) |
+| `invalid_context` | The context is invalid |
+
+Passing `NaN` or invalid options to `format*` and the like throws a `RangeError`.
 
 ### Handling without exceptions (`safe`)
 
-`safe(fn)` makes a wrapper that returns `{ ok: false, error }` instead of throwing when `fn` throws a `TimeformError` (`{ ok: true, value }` on success). Exceptions other than `TimeformError` are thrown as they are.
+`safe(fn)` makes a wrapper that returns `{ ok: true, value }` or `{ ok: false, error }` instead of throwing a `TimeformError`.
 
 ```ts
 import { parseDuration, safe } from 'timeform'
@@ -381,7 +381,7 @@ const timeout = parseDurationSafe('5mins').value ?? 30_000 // => 30000
 
 ### Explanations (`explainError` / `setErrorExplainer`)
 
-The default `e.message` is short English with only `kind` and the position. When you need an explanation of the cause and how to fix it (in English), use `explainError`. The explanation data is in your bundle only when you import `explainError`.
+The default `e.message` is a short message with only `kind` and the position. When you need an explanation of the cause and a suggested fix (in English), use `explainError`. The explanation data is in your bundle only when you import `explainError`.
 
 ```ts
 import { explainError, parseTimestamp, safe } from 'timeform'
@@ -392,7 +392,7 @@ if (!r.ok) {
 }
 ```
 
-In an application that shows `e.message` as it is, calling `setErrorExplainer(explainError)` at startup makes the `message` of every `TimeformError` created after that the explanation automatically (`setErrorExplainer(undefined)` goes back to the default). For your own wording, such as another language, pass your own function that builds the string from `e.reason`.
+Calling `setErrorExplainer(explainError)` at startup makes the `message` of every `TimeformError` created after that the explanation automatically. For your own wording, pass a function that returns a string from `e.reason`.
 
 ```ts
 import { explainError, parseDuration, safe, setErrorExplainer } from 'timeform'
@@ -402,17 +402,13 @@ safe(parseDuration)('500msec').error?.message // => "'msec' is not a unit. Write
 setErrorExplainer(undefined)
 ```
 
-`setErrorExplainer` affects the whole bundle, so do not call it from inside a library; use `explainError(e)` case by case instead.
-
-### Mistakes in the calling code (`RangeError`)
-
-A mistake in the calling code rather than in the input string throws a `RangeError`. This covers `NaN`, `Infinity` and out-of-range values passed to `format*` or `stringifyDuration`, invalid options and offsets, and an invalid base for `apply` / `resolveApply` (a mistake in the context is a `TimeformError` with `invalid_context`).
+Inside a library, do not use `setErrorExplainer`; call `explainError(e)` case by case instead.
 
 ## Time zones and daylight saving time
 
-This package computes with a fixed UTC offset (such as `+09:00`) and does not use daylight saving time (DST) rules. When you pass a time zone name such as `Europe/Berlin` as the context's `tz`, it still computes with one fixed offset: the offset of that time zone at the time the context is made. The same goes for an omitted offset, where it uses the local offset at that time as a fixed value. So in regions with daylight saving time, datetimes on the other side of the change from when you run it are off by the amount of the change (usually 1 hour).
+This package calculates with a fixed UTC offset and does not use daylight saving time rules. Even when the offset is omitted or `tz` is a time zone name, it is fixed to one offset at the time the context is made. In regions with daylight saving time, datetimes on the other side of the change from when you run it are off by the amount of the change.
 
-`hasLocalOffsetChange(year?)` returns whether the local offset of the runtime changes during the year (this year if omitted). Use it to show a warning only in affected environments.
+`hasLocalOffsetChange(year?)` returns whether the local offset changes during the given year. If omitted, it checks this year.
 
 ```ts
 import { hasLocalOffsetChange } from 'timeform'
@@ -428,13 +424,9 @@ The local offset follows the `TZ` environment variable. Set `TZ` to a time zone 
 
 ## Precision and range
 
-- **Value range**: Datetimes from `0001-01-01T00:00:00Z` to `275760-09-12T00:00:00Z`; durations up to `Number.MAX_SAFE_INTEGER` ms (about 285,000 years) in absolute value. Out of range is an `out_of_range` error.
-- **Input length limit**: Up to 256 characters (Unicode code points) per expression.
-- **Floating-point precision**: Values are ms in double-precision floating point (`number`). Everyday input such as `1.15h`, `0.1ms0.2ms` and `9us` gives exactly the decimal value you wrote, but in these cases the last digit can have a rounding error:
-  - A number with more than 15 significant digits
-  - Adding several terms that have fractions below 1 ns
-  - The part of a datetime below 1 ms (around 2026, the smallest step epoch ms can represent is about 240 ns)
-  - A duration over about 99 days in absolute value that also has a fraction below 1 ms
+- **Value range**: Datetimes from `0001-01-01T00:00:00Z` to `275760-09-12T00:00:00Z`; durations up to `Number.MAX_SAFE_INTEGER` ms (about 285,000 years) in absolute value.
+- **Input length limit**: Up to 256 characters per expression.
+- **Precision**: Values are ms in `number`. Everyday input is calculated without rounding errors, but numbers with more than 15 significant digits and tiny fractions below 1 ms can have floating-point rounding errors.
 
 ## Bundle size
 
@@ -444,10 +436,10 @@ Approximate sizes when each is bundled alone with `bun build --minify`.
 |---|---:|---:|
 | `formatDuration` | about 3.5 KB | about 1.6 KB |
 | `parseDuration` | about 4.7 KB | about 1.9 KB |
-| `parseTimestamp` | about 16 KB | about 5.9 KB |
-| `parseTimeRange` | about 17 KB | about 6.1 KB |
-| `parseTimeRange` + `explainError` | about 26 KB | about 8.9 KB |
-| All functions | about 35 KB | about 12 KB |
+| `parseTimestamp` | about 18 KB | about 6.4 KB |
+| `parseTimeRange` | about 18 KB | about 6.6 KB |
+| `parseTimeRange` + `explainError` | about 28 KB | about 9.7 KB |
+| All functions | about 37 KB | about 13 KB |
 
 ## API
 

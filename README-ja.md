@@ -167,7 +167,7 @@ parseTimeRangeFromEnds('/D', '1h')
 ```ts
 type Context = {
   now?: string | number | Date // 基準時刻。string は日時の式 ('-1d' など)、number は epoch ms。省略時は現在時刻
-  offset?: string              // 固定オフセット ('Z'、'+09:00'、'+0900'、'-05:30:00' など)。省略時はローカルオフセット
+  offset?: string              // 固定オフセット ('Z'、'+09:00'、'+0900'、'-05:30:00' など)。省略時は tz から決まり、tz も無ければローカルオフセット
   tz?: string | null           // 時計の指定。固定オフセットかタイムゾーン名 ('Europe/Berlin')。null は実行環境の時計
   min?: string | number | Date // 定義域の下端。string は端点の式 ('30d'、'now/D')
   max?: string | number | Date // 定義域の上端
@@ -236,7 +236,7 @@ const range = parseTimeRange(process.argv[2] ?? '1h..', rc)
 TIMEFORM_CONTEXT='now=2026-11-30T15:20:45+09:00,offset=+09:00,tz=+09:00,min=,max=now' mycmd '-1D/D..'
 ```
 
-一部のキーだけを指定した場合は、指定しなかったキーに既定値が残ります。文字列を直接読み込む `parseContextString(s, base)` もあります。
+一部のキーだけを指定した場合は、指定しなかったキーに既定値が残ります。ただし `offset` と `tz` は 1 組で扱い、片方だけを指定するともう片方の既定値は残りません。文字列を直接読み込む `parseContextString(s, base)` もあります。
 
 ## 出力と正規化
 
@@ -436,10 +436,10 @@ if (hasLocalOffsetChange()) {
 |---|---:|---:|
 | `formatDuration` | 約 3.5 KB | 約 1.6 KB |
 | `parseDuration` | 約 4.7 KB | 約 1.9 KB |
-| `parseTimestamp` | 約 16 KB | 約 5.9 KB |
-| `parseTimeRange` | 約 17 KB | 約 6.1 KB |
-| `parseTimeRange` + `explainError` | 約 26 KB | 約 8.9 KB |
-| すべての関数 | 約 35 KB | 約 12 KB |
+| `parseTimestamp` | 約 18 KB | 約 6.4 KB |
+| `parseTimeRange` | 約 18 KB | 約 6.6 KB |
+| `parseTimeRange` + `explainError` | 約 28 KB | 約 9.7 KB |
+| すべての関数 | 約 37 KB | 約 13 KB |
 
 ## API 一覧
 
